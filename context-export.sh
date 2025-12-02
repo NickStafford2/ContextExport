@@ -188,72 +188,47 @@ include_path() {
 }
 
 #############################################
-# Begin writing output
+# Begin writing output (reset file)
 #############################################
 {
   echo "=== PROJECT ROOT ==="
   echo "$TARGET_DIR"
   echo ""
-  echo "=== DIRECTORY TREE (FILTERED) ==="
+  echo "=== RAW ENTRIES (NO FILTERING) ==="
 } >"$OUTPUT_FILE"
 
 #############################################
-# Directory tree (no 'tree' command)
+# SUPER SIMPLE: dump every path under TARGET_DIR
 #############################################
-print_tree() {
-  local dir="$1"
-  local prefix="$2"
 
-  # Gather entries (files + dirs) sorted by name
-  local entries=()
-  while IFS= read -r entry; do
-    entries+=("$entry")
-  done < <(find "$dir" -mindepth 1 -maxdepth 1 -printf "%f\n" 2>/dev/null | sort)
+echo "DEBUG: Starting raw path dump" >&2
+echo "DEBUG: TARGET_DIR='$TARGET_DIR'" >&2
+echo "DEBUG: OUTPUT_FILE='$OUTPUT_FILE'" >&2
 
-  # Filter entries through include_path()
-  local visible=()
-  local entry
-  for entry in "${entries[@]}"; do
-    local path="$dir/$entry"
-    local rel="$(realpath --relative-to="$TARGET_DIR" "$path")"
-    local kind="file"
-    [[ -d "$path" ]] && kind="dir"
+# Collect all paths (files + dirs), sorted
+mapfile -t RAW_PATHS < <(find "$TARGET_DIR" -mindepth 1 -print 2>/dev/null | sort)
 
-    if include_path "$rel" "$kind"; then
-      visible+=("$entry")
-    fi
-  done
+echo "DEBUG: Found ${#RAW_PATHS[@]} raw paths under '$TARGET_DIR'" >&2
 
-  local count=${#visible[@]}
-  local i=0
+for path in "${RAW_PATHS[@]}"; do
+  # Make path relative to project root
+  rel="${path#$TARGET_DIR/}"
 
-  for entry in "${visible[@]}"; do
-    ((i++))
-    local path="$dir/$entry"
-    local rel="$(realpath --relative-to="$TARGET_DIR" "$path")"
+  echo "DEBUG: RAW path='$path'" >&2
+  echo "DEBUG:   REL path='$rel'" >&2
 
-    local connector new_prefix
-    if ((i == count)); then
-      connector="└── "
-      new_prefix="$prefix    "
-    else
-      connector="├── "
-      new_prefix="$prefix│   "
-    fi
+  # Skip empty rel just in case
+  [[ -z "$rel" ]] && {
+    echo "DEBUG:   SKIP empty rel" >&2
+    continue
+  }
 
-    echo "${prefix}${connector}${entry}" >>"$OUTPUT_FILE"
+  # Write directly to OUTPUT_FILE (no filtering)
+  echo "$rel" >>"$OUTPUT_FILE"
+done
 
-    if [[ -d "$path" ]]; then
-      print_tree "$path" "$new_prefix"
-    fi
-  done
-}
-
-# Print the root folder name and recurse
-echo "${PROJECT_NAME}/" >>"$OUTPUT_FILE"
-print_tree "$TARGET_DIR" ""
+echo "DEBUG: Finished raw path dump" >&2
 echo "" >>"$OUTPUT_FILE"
-
 #############################################
 # Dump file contents
 #############################################
