@@ -198,7 +198,7 @@ include_path() {
   echo "=== FILE LIST (FILTERED) ==="
 } >"$OUTPUT_FILE"
 
-mapfile -t ALL_PATHS < <(find "$TARGET_DIR" -type f -o -type d | sort)
+mapfile -t ALL_PATHS < <(find "$TARGET_DIR" \( -type f -o -type d \) | sort)
 
 for path in "${ALL_PATHS[@]}"; do
   rel="${path#$TARGET_DIR/}"
