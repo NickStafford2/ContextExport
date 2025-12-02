@@ -47,7 +47,18 @@ TIMESTAMP="$(date +%Y%m%d_%H%M)"
 OUTPUT_DIR="$HOME/context-export/$PROJECT_NAME"
 OUTPUT_FILE="$OUTPUT_DIR/context_${TIMESTAMP}.txt"
 CONFIG_FILE="$TARGET_DIR/.project.env"
-
+DEFAULT_IGNORE_DIRS=(
+  ".git"
+  ".github"
+  "test"
+  "tests"
+  "example"
+  "examples"
+  "node_modules"
+  "build"
+  "dist"
+  "__pycache__"
+)
 mkdir -p "$OUTPUT_DIR"
 
 IMPORTANT_PATTERNS=()
@@ -62,6 +73,7 @@ if [[ -f "$CONFIG_FILE" ]]; then
     # Strip comments and trim whitespace
     line="${raw%%#*}"
     line="$(echo "$line" | xargs || true)"
+    line="${line%/}"
     [[ -z "$line" ]] && continue
 
     case "$line" in
@@ -209,27 +221,15 @@ for path in "${ALL_PATHS[@]}"; do
 
   #### DEFAULT IGNORES ######################################
   # Always ignore these unless explicitly overridden in `[important]`.
-  case "$rel" in
-  .git | .git/*)
-    continue
-    ;;
-  .github | .github/*)
-    # allow if explicitly important
-    if ! matches_patterns "$rel" "${IMPORTANT_PATTERNS[@]}"; then
-      continue
+  # Default ignores: skip unless marked [important]
+  for ignore in "${DEFAULT_IGNORE_DIRS[@]}"; do
+    if [[ "$rel" == "$ignore" || "$rel" == "$ignore/"* ]]; then
+      # allow through only if explicitly important
+      if ! matches_patterns "$rel" "${IMPORTANT_PATTERNS[@]}"; then
+        continue 2 # skip this file/dir
+      fi
     fi
-    ;;
-  test | test/* | tests | tests/*)
-    if ! matches_patterns "$rel" "${IMPORTANT_PATTERNS[@]}"; then
-      continue
-    fi
-    ;;
-  examples | examples/* | example | example/*)
-    if ! matches_patterns "$rel" "${IMPORTANT_PATTERNS[@]}"; then
-      continue
-    fi
-    ;;
-  esac
+  done
   ############################################################
 
   # Then apply the normal user-defined filtering logic
@@ -244,6 +244,7 @@ echo "" >>"$OUTPUT_FILE"
 ##############################################
 ## Dump file contents
 ##############################################
+# ignore this section. for now.
 #echo "=== FILE CONTENTS (FILTERED) ===" >>"$OUTPUT_FILE"
 #
 #while IFS= read -r -d '' file; do
