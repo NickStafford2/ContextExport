@@ -188,17 +188,7 @@ include_path() {
 }
 
 #############################################
-# Begin writing output (reset file)
-#############################################
-{
-  echo "=== PROJECT ROOT ==="
-  echo "$TARGET_DIR"
-  echo ""
-  echo "=== RAW ENTRIES (NO FILTERING) ==="
-} >"$OUTPUT_FILE"
-
-#############################################
-# FILTERED FILE LIST (SAFE + SIMPLE)
+# FILTERED FILE LIST (SAFE + SIMPLE + DEFAULT IGNORES)
 #############################################
 
 {
@@ -214,15 +204,35 @@ for path in "${ALL_PATHS[@]}"; do
   rel="${path#$TARGET_DIR/}"
   [[ -z "$rel" ]] && continue
 
-  # Skip .git always
-  if [[ "$rel" == ".git" || "$rel" == .git/* ]]; then
-    continue
-  fi
-
   kind="file"
   [[ -d "$path" ]] && kind="dir"
 
-  # The FINAL filtering step (reliable now)
+  #### DEFAULT IGNORES ######################################
+  # Always ignore these unless explicitly overridden in `[important]`.
+  case "$rel" in
+  .git | .git/*)
+    continue
+    ;;
+  .github | .github/*)
+    # allow if explicitly important
+    if ! matches_patterns "$rel" "${IMPORTANT_PATTERNS[@]}"; then
+      continue
+    fi
+    ;;
+  test | test/* | tests | tests/*)
+    if ! matches_patterns "$rel" "${IMPORTANT_PATTERNS[@]}"; then
+      continue
+    fi
+    ;;
+  examples | examples/* | example | example/*)
+    if ! matches_patterns "$rel" "${IMPORTANT_PATTERNS[@]}"; then
+      continue
+    fi
+    ;;
+  esac
+  ############################################################
+
+  # Then apply the normal user-defined filtering logic
   if ! include_path "$rel" "$kind"; then
     continue
   fi
