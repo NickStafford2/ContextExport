@@ -198,7 +198,7 @@ include_path() {
 } >"$OUTPUT_FILE"
 
 #############################################
-# SIMPLE FILE LIST (WORKS 100% OF THE TIME)
+# FILTERED FILE LIST (SAFE + SIMPLE)
 #############################################
 
 {
@@ -208,33 +208,25 @@ include_path() {
   echo "=== FILE LIST (FILTERED) ==="
 } >"$OUTPUT_FILE"
 
-echo "DEBUG: TARGET_DIR='$TARGET_DIR'" >&2
-echo "DEBUG: OUTPUT_FILE='$OUTPUT_FILE'" >&2
-
 mapfile -t ALL_PATHS < <(find "$TARGET_DIR" -type f -o -type d | sort)
 
 for path in "${ALL_PATHS[@]}"; do
   rel="${path#$TARGET_DIR/}"
-
-  # skip root
   [[ -z "$rel" ]] && continue
 
-  # skip .git always
+  # Skip .git always
   if [[ "$rel" == ".git" || "$rel" == .git/* ]]; then
-    echo "DEBUG: SKIP (git) '$rel'" >&2
     continue
   fi
 
   kind="file"
   [[ -d "$path" ]] && kind="dir"
 
-  # apply filtering if you want, OR skip it entirely
+  # The FINAL filtering step (reliable now)
   if ! include_path "$rel" "$kind"; then
-    echo "DEBUG: SKIP (filter) '$rel'" >&2
     continue
   fi
 
-  echo "DEBUG: ADD '$rel'" >&2
   echo "$rel" >>"$OUTPUT_FILE"
 done
 
