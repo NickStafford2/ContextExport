@@ -198,60 +198,70 @@ include_path() {
 } >"$OUTPUT_FILE"
 
 #############################################
-# SUPER SIMPLE: dump every path under TARGET_DIR
+# SIMPLE FILE LIST (WORKS 100% OF THE TIME)
 #############################################
 
-echo "DEBUG: Starting raw path dump" >&2
+{
+  echo "=== PROJECT ROOT ==="
+  echo "$TARGET_DIR"
+  echo ""
+  echo "=== FILE LIST (FILTERED) ==="
+} >"$OUTPUT_FILE"
+
 echo "DEBUG: TARGET_DIR='$TARGET_DIR'" >&2
 echo "DEBUG: OUTPUT_FILE='$OUTPUT_FILE'" >&2
 
-# Collect all paths (files + dirs), sorted
-mapfile -t RAW_PATHS < <(find "$TARGET_DIR" -mindepth 1 -print 2>/dev/null | sort)
+mapfile -t ALL_PATHS < <(find "$TARGET_DIR" -type f -o -type d | sort)
 
-echo "DEBUG: Found ${#RAW_PATHS[@]} raw paths under '$TARGET_DIR'" >&2
-
-for path in "${RAW_PATHS[@]}"; do
-  # Make path relative to project root
+for path in "${ALL_PATHS[@]}"; do
   rel="${path#$TARGET_DIR/}"
 
-  echo "DEBUG: RAW path='$path'" >&2
-  echo "DEBUG:   REL path='$rel'" >&2
+  # skip root
+  [[ -z "$rel" ]] && continue
 
-  # Skip empty rel just in case
-  [[ -z "$rel" ]] && {
-    echo "DEBUG:   SKIP empty rel" >&2
-    continue
-  }
-
-  # Write directly to OUTPUT_FILE (no filtering)
-  echo "$rel" >>"$OUTPUT_FILE"
-done
-
-echo "DEBUG: Finished raw path dump" >&2
-echo "" >>"$OUTPUT_FILE"
-#############################################
-# Dump file contents
-#############################################
-echo "=== FILE CONTENTS (FILTERED) ===" >>"$OUTPUT_FILE"
-
-while IFS= read -r -d '' file; do
-  local_rel="${file#$TARGET_DIR/}"
-  [[ -z "$local_rel" ]] && continue
-
-  if ! include_path "$local_rel" "file"; then
+  # skip .git always
+  if [[ "$rel" == ".git" || "$rel" == .git/* ]]; then
+    echo "DEBUG: SKIP (git) '$rel'" >&2
     continue
   fi
 
-  {
-    echo "=== FILE: $local_rel ==="
-    cat "$file"
-    echo
-    echo
-  } >>"$OUTPUT_FILE"
+  kind="file"
+  [[ -d "$path" ]] && kind="dir"
 
-done < <(find "$TARGET_DIR" -type f -print0)
+  # apply filtering if you want, OR skip it entirely
+  if ! include_path "$rel" "$kind"; then
+    echo "DEBUG: SKIP (filter) '$rel'" >&2
+    continue
+  fi
 
-#############################################
-echo "Complete."
-echo "Output written to:"
-echo "$OUTPUT_FILE"
+  echo "DEBUG: ADD '$rel'" >&2
+  echo "$rel" >>"$OUTPUT_FILE"
+done
+
+echo "" >>"$OUTPUT_FILE"
+##############################################
+## Dump file contents
+##############################################
+#echo "=== FILE CONTENTS (FILTERED) ===" >>"$OUTPUT_FILE"
+#
+#while IFS= read -r -d '' file; do
+#  local_rel="${file#$TARGET_DIR/}"
+#  [[ -z "$local_rel" ]] && continue
+#
+#  if ! include_path "$local_rel" "file"; then
+#    continue
+#  fi
+#
+#  {
+#    echo "=== FILE: $local_rel ==="
+#    cat "$file"
+#    echo
+#    echo
+#  } >>"$OUTPUT_FILE"
+#
+#done < <(find "$TARGET_DIR" -type f -print0)
+#
+##############################################
+#echo "Complete."
+#echo "Output written to:"
+#echo "$OUTPUT_FILE"
