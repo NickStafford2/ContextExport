@@ -215,7 +215,7 @@ print_tree() {
   local entry
   for entry in "${entries[@]}"; do
     local path="$dir/$entry"
-    local rel="${path#$TARGET_DIR/}"
+    local rel="$(realpath --relative-to="$TARGET_DIR" "$path")"
     local kind="file"
     [[ -d "$path" ]] && kind="dir"
 
@@ -230,7 +230,7 @@ print_tree() {
   for entry in "${visible[@]}"; do
     ((i++))
     local path="$dir/$entry"
-    local rel="${path#$TARGET_DIR/}"
+    local rel="$(realpath --relative-to="$TARGET_DIR" "$path")"
 
     local connector new_prefix
     if ((i == count)); then
