@@ -31,12 +31,38 @@ set -Eeuo pipefail
 #############################################
 # Parse flags
 #############################################
+usage() {
+  cat <<EOF
+Usage: context-export [-v|-vv|-vvv]
+
+Verbosity:
+  (none)  paths only + [important] contents
+  -v      dump non-ignored files
+  -vv     dump all except [notImportant]
+  -vvv    dump everything except .git
+EOF
+}
+
 VERBOSITY=0
-case "${1:-}" in
--v) VERBOSITY=1 ;;
--vv) VERBOSITY=2 ;;
--vvv) VERBOSITY=3 ;;
-esac
+
+# Apply Flags
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+  -v) VERBOSITY=1 ;;
+  -vv) VERBOSITY=2 ;;
+  -vvv) VERBOSITY=3 ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  *)
+    echo "Unknown option: $1" >&2
+    usage >&2
+    exit 1
+    ;;
+  esac
+  shift
+done
 
 #############################################
 # Setup paths
