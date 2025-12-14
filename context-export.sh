@@ -241,30 +241,30 @@ for path in "${ALL_PATHS[@]}"; do
 done
 
 echo "" >>"$OUTPUT_FILE"
-##############################################
-## Dump file contents
-##############################################
-# ignore this section. for now.
-#echo "=== FILE CONTENTS (FILTERED) ===" >>"$OUTPUT_FILE"
-#
-#while IFS= read -r -d '' file; do
-#  local_rel="${file#$TARGET_DIR/}"
-#  [[ -z "$local_rel" ]] && continue
-#
-#  if ! include_path "$local_rel" "file"; then
-#    continue
-#  fi
-#
-#  {
-#    echo "=== FILE: $local_rel ==="
-#    cat "$file"
-#    echo
-#    echo
-#  } >>"$OUTPUT_FILE"
-#
-#done < <(find "$TARGET_DIR" -type f -print0)
-#
-##############################################
-#echo "Complete."
-#echo "Output written to:"
-#echo "$OUTPUT_FILE"
+
+#############################################
+# Dump file contents
+#############################################
+echo "=== FILE CONTENTS (FILTERED) ===" >>"$OUTPUT_FILE"
+
+while IFS= read -r -d '' file; do
+  local_rel="${file#$TARGET_DIR/}"
+  [[ -z "$local_rel" ]] && continue
+
+  if ! include_path "$local_rel" "file"; then
+    continue
+  fi
+
+  {
+    echo "=== FILE: $local_rel ==="
+    cat "$file"
+    echo
+    echo
+  } >>"$OUTPUT_FILE"
+
+done < <(find "$TARGET_DIR" -type f -print0)
+
+#############################################
+echo "Complete."
+echo "Output written to:"
+echo "$OUTPUT_FILE"
