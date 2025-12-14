@@ -120,7 +120,7 @@ if [[ $VERBOSITY -le 1 ]]; then
     if [[ -n "$GIT_ROOT" ]] && [[ "$TARGET_DIR" == "$GIT_ROOT"* ]]; then
       USE_GIT_IGNORE=true
       # Prefix from git root to target dir (may be empty)
-      REPO_PREFIX="${TARGET_DIR#$GIT_ROOT/}"
+      REPO_PREFIX="${TARGET_DIR#"${GIT_ROOT}/"}"
     fi
   fi
 fi
@@ -175,13 +175,20 @@ matches_patterns() {
   for pat in "$@"; do
     [[ -z "$pat" ]] && continue
 
-    # Prefix / directory match (e.g. "build" or "build/")
-    if [[ "$rel" == "$pat" ]] || [[ "$rel" == "$pat/"* ]]; then
+    # Literal exact match
+    if [[ "$rel" == "$pat" ]]; then
       return 0
     fi
 
-    # Glob match if pattern contains wildcards
+    # Prefix / directory match (intentional glob)
+    # shellcheck disable=SC2053
+    if [[ "$rel" == "$pat/"* ]]; then
+      return 0
+    fi
+
+    # User-supplied glob pattern (intentional globbing)
     if [[ "$pat" == *[\*\?\[]* ]]; then
+      # shellcheck disable=SC2053
       if [[ "$rel" == $pat ]]; then
         return 0
       fi
@@ -195,8 +202,7 @@ matches_patterns() {
 # Decide whether to include a path
 #############################################
 include_path() {
-  local rel="$1"  # path relative to TARGET_DIR, no leading "./"
-  local kind="$2" # "file" or "dir" (currently not distinguished in logic)
+  local rel="$1" # path relative to TARGET_DIR, no leading "./"
 
   # No opinion about empty (root) – always include
   [[ -z "$rel" ]] && return 0
@@ -264,7 +270,7 @@ should_dump_contents() {
 }
 
 #############################################
-# FILTERED FILE LIST
+# FILTERED FILE LIST (files-only, grouped)
 #############################################
 {
   echo "=== PROJECT ROOT ==="
@@ -273,30 +279,29 @@ should_dump_contents() {
   echo "=== FILE LIST (RELATIVE TO PROJECT ROOT) ==="
 } >"$OUTPUT_FILE"
 
-mapfile -t ALL_PATHS < <(find "$TARGET_DIR" \( -type f -o -type d \) | sort)
+# Enumerate FILES ONLY.
+# Directories are inferred from file paths and never printed directly.
+# This guarantees:
+#   - no empty sections
+#   - root files are contiguous
+#   - no duplicate "(root files)" headers
 
-LAST_SECTION=""
-for path in "${ALL_PATHS[@]}"; do
-  rel="${path#$TARGET_DIR/}"
+declare -A SECTION_CONTENTS=() # section -> newline-separated file list
+ROOT_SECTION="(root files)"
 
-  # Skip project root itself
-  [[ "$path" == "$TARGET_DIR" || -z "$rel" || "$rel" == "." ]] && continue
-
-  kind="file"
-  [[ -d "$path" ]] && kind="dir"
+while IFS= read -r -d '' path; do
+  rel="${path#"${TARGET_DIR}/"}"
+  [[ -z "$rel" || "$rel" == "." ]] && continue
 
   #### DEFAULT IGNORES ######################################
   # Always ignore these unless explicitly overridden in `[important]`.
-  # Default ignores: skip unless marked [important]
   for ignore in "${DEFAULT_IGNORE_DIRS[@]}"; do
-    if [[ "$rel" == "$ignore" || "$rel" == "$ignore/"* ]]; then
-      # allow through only if explicitly important
+    if [[ "$rel" == "$ignore/"* ]]; then
       if ! matches_patterns "$rel" "${IMPORTANT_PATTERNS[@]}"; then
-        continue 2 # skip this file/dir
+        continue 2
       fi
     fi
   done
-  ############################################################
 
   #### DEFAULT METADATA IGNORES (verbosity 0 only) ###########
   if [[ $VERBOSITY -eq 0 ]]; then
@@ -308,31 +313,48 @@ for path in "${ALL_PATHS[@]}"; do
       fi
     done
   fi
-  ############################################################
-  # Then apply the normal user-defined filtering logic
-  if ! include_path "$rel" "$kind"; then
+
+  # Apply user-defined filtering logic (gitignore, notImportant, etc.)
+  if ! include_path "$rel" "file"; then
     continue
   fi
 
-  # Group only by top-level directories; bucket root files together
+  # Group by top-level directory; root files get their own bucket
   if [[ "$rel" == */* ]]; then
     section="${rel%%/*}"
   else
-    section="(root files)"
+    section="$ROOT_SECTION"
   fi
 
-  if [[ "$section" != "$LAST_SECTION" ]]; then
-    echo "" >>"$OUTPUT_FILE"
-    echo "-- $section --" >>"$OUTPUT_FILE"
-    LAST_SECTION="$section"
-  fi
+  SECTION_CONTENTS["$section"]+="${rel}"$'\n'
+done < <(find "$TARGET_DIR" -type f -print0)
 
-  # Only print files, not directories
-  if [[ "$kind" == "dir" ]]; then
-    continue
-  fi
+# Helper: print a section only if it has files
+print_section() {
+  local section="$1"
+  local contents="${SECTION_CONTENTS[$section]-}"
+  [[ -z "$contents" ]] && return 0
 
-  echo "$rel" >>"$OUTPUT_FILE"
+  {
+    echo ""
+    echo "-- $section --"
+    printf '%s' "$contents" | LC_ALL=C sort
+  } >>"$OUTPUT_FILE"
+}
+
+# Root files first (if any)
+print_section "$ROOT_SECTION"
+
+# Then all other sections, alphabetically
+mapfile -t OTHER_SECTIONS < <(
+  for s in "${!SECTION_CONTENTS[@]}"; do
+    [[ "$s" == "$ROOT_SECTION" ]] && continue
+    echo "$s"
+  done | LC_ALL=C sort
+)
+
+for s in "${OTHER_SECTIONS[@]}"; do
+  print_section "$s"
 done
 
 echo "" >>"$OUTPUT_FILE"
@@ -346,7 +368,7 @@ fi
 
 DUMPED_ANY_CONTENT=false
 while IFS= read -r -d '' file; do
-  local_rel="${file#$TARGET_DIR/}"
+  local_rel="${file#"${TARGET_DIR}/"}"
   [[ -z "$local_rel" ]] && continue
 
   # First: is this path included at all?
