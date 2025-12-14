@@ -59,6 +59,13 @@ DEFAULT_IGNORE_DIRS=(
   "dist"
   "__pycache__"
 )
+DEFAULT_METADATA_IGNORE=(
+  ".gitignore"
+  ".gitattributes"
+  ".gitmodules"
+  ".editorconfig"
+  ".clang-format"
+)
 mkdir -p "$OUTPUT_DIR"
 
 IMPORTANT_PATTERNS=()
@@ -257,21 +264,23 @@ should_dump_contents() {
 }
 
 #############################################
-# FILTERED FILE LIST (SAFE + SIMPLE + DEFAULT IGNORES)
+# FILTERED FILE LIST
 #############################################
-
 {
   echo "=== PROJECT ROOT ==="
   echo "$TARGET_DIR"
   echo ""
-  echo "=== FILE LIST (FILTERED) ==="
+  echo "=== FILE LIST (RELATIVE TO PROJECT ROOT) ==="
 } >"$OUTPUT_FILE"
 
 mapfile -t ALL_PATHS < <(find "$TARGET_DIR" \( -type f -o -type d \) | sort)
 
+LAST_SECTION=""
 for path in "${ALL_PATHS[@]}"; do
   rel="${path#$TARGET_DIR/}"
-  [[ -z "$rel" ]] && continue
+
+  # Skip project root itself
+  [[ "$path" == "$TARGET_DIR" || -z "$rel" || "$rel" == "." ]] && continue
 
   kind="file"
   [[ -d "$path" ]] && kind="dir"
@@ -289,11 +298,34 @@ for path in "${ALL_PATHS[@]}"; do
   done
   ############################################################
 
+  #### DEFAULT METADATA IGNORES (verbosity 0 only) ###########
+  if [[ $VERBOSITY -eq 0 ]]; then
+    for meta in "${DEFAULT_METADATA_IGNORE[@]}"; do
+      if [[ "$rel" == "$meta" ]]; then
+        if ! matches_patterns "$rel" "${IMPORTANT_PATTERNS[@]}"; then
+          continue 2
+        fi
+      fi
+    done
+  fi
+  ############################################################
   # Then apply the normal user-defined filtering logic
   if ! include_path "$rel" "$kind"; then
     continue
   fi
 
+  # Group only by top-level directories; bucket root files together
+  if [[ "$rel" == */* ]]; then
+    section="${rel%%/*}"
+  else
+    section="(root files)"
+  fi
+
+  if [[ "$section" != "$LAST_SECTION" ]]; then
+    echo "" >>"$OUTPUT_FILE"
+    echo "-- $section --" >>"$OUTPUT_FILE"
+    LAST_SECTION="$section"
+  fi
   echo "$rel" >>"$OUTPUT_FILE"
 done
 
@@ -302,8 +334,11 @@ echo "" >>"$OUTPUT_FILE"
 #############################################
 # Dump file contents
 #############################################
-echo "=== FILE CONTENTS (FILTERED) ===" >>"$OUTPUT_FILE"
+if should_dump_contents "__check__"; then
+  echo "=== FILE CONTENTS (FILTERED) ===" >>"$OUTPUT_FILE"
+fi
 
+DUMPED_ANY_CONTENT=false
 while IFS= read -r -d '' file; do
   local_rel="${file#$TARGET_DIR/}"
   [[ -z "$local_rel" ]] && continue
@@ -318,6 +353,7 @@ while IFS= read -r -d '' file; do
     continue
   fi
 
+  DUMPED_ANY_CONTENT=true
   {
     echo "=== FILE: $local_rel ==="
     cat "$file"
@@ -326,6 +362,11 @@ while IFS= read -r -d '' file; do
   } >>"$OUTPUT_FILE"
 
 done < <(find "$TARGET_DIR" -type f -print0)
+
+if ! $DUMPED_ANY_CONTENT; then
+  echo "=== FILE CONTENTS (FILTERED) ===" >>"$OUTPUT_FILE"
+  echo "(no file contents included at this verbosity)" >>"$OUTPUT_FILE"
+fi
 
 #############################################
 echo "Complete."
