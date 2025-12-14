@@ -388,7 +388,29 @@ while IFS= read -r -d '' path; do
   SECTION_CONTENTS["$section"]+="${rel}"$'\n'
 done < <(printf '%s\0' "${ALL_FILES[@]}")
 
-# Helper: print a section only if it has files
+#############################################
+# Build ordered file list for content dumping
+#############################################
+ORDERED_FILES=()
+
+# Root files first
+if [[ -n "${SECTION_CONTENTS[$ROOT_SECTION]-}" ]]; then
+  while IFS= read -r f; do
+    ORDERED_FILES+=("$f")
+  done < <(printf '%s' "${SECTION_CONTENTS[$ROOT_SECTION]}" | LC_ALL=C sort)
+fi
+
+# Other sections
+for s in "${OTHER_SECTIONS[@]}"; do
+  while IFS= read -r f; do
+    ORDERED_FILES+=("$f")
+  done < <(printf '%s' "${SECTION_CONTENTS[$s]}" | LC_ALL=C sort)
+done
+
+#############################################
+# Helpers:
+#############################################
+# print a section only if it has files
 print_section() {
   local section="$1"
   local contents="${SECTION_CONTENTS[$section]-}"
@@ -426,16 +448,9 @@ if should_dump_contents "__check__"; then
 fi
 
 DUMPED_ANY_CONTENT=false
-while IFS= read -r -d '' file; do
-  local_rel="${file#"${TARGET_DIR}/"}"
-  [[ -z "$local_rel" ]] && continue
+for local_rel in "${ORDERED_FILES[@]}"; do
+  file="$TARGET_DIR/$local_rel"
 
-  # First: is this path included at all?
-  if ! include_path "$local_rel"; then
-    continue
-  fi
-
-  # Second: should we dump contents?
   if ! should_dump_contents "$local_rel"; then
     continue
   fi
@@ -447,7 +462,7 @@ while IFS= read -r -d '' file; do
     echo
     echo
   } >>"$OUTPUT_FILE"
-done < <(printf '%s\0' "${ALL_FILES[@]}")
+done
 
 if ! $DUMPED_ANY_CONTENT; then
   echo "=== FILE CONTENTS (FILTERED) ===" >>"$OUTPUT_FILE"
