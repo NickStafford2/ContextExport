@@ -27,6 +27,7 @@
 #       ~/context-export/<projectName>/context_<timestamp>.txt
 
 set -Eeuo pipefail
+shopt -s globstar nullglob
 
 #############################################
 # Parse flags
@@ -111,7 +112,11 @@ if [[ -f "$CONFIG_FILE" ]]; then
   while IFS= read -r raw; do
     # Strip comments and trim whitespace
     line="${raw%%#*}"
-    line="$(echo "$line" | xargs || true)"
+    # Trim leading and trailing whitespace separately, so that it preserves internal
+    # spaces and doesn't mangle quoted glob patterns
+    line="${line#"${line%%[![:space:]]*}"}"
+    line="${line%"${line##*[![:space:]]}"}"
+
     line="${line%/}"
     [[ -z "$line" ]] && continue
 
