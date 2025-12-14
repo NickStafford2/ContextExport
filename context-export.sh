@@ -5,10 +5,10 @@
 # Creates a project snapshot with file contents and a filtered directory tree.
 #
 # Verbosity Levels:
-#   (no flag): include only files NOT ignored by .gitignore AND not in [notImportant].
-#   -v:       include all files except [notImportant].
-#   -vv:      same as -v (reserved for future use).
-#   -vvv:     include all files except .git only.
+#   (no flag): list paths only; dump contents of [important] files
+#   -v:       dump all non-ignored files (respects .gitignore + [notImportant])
+#   -vv:      dump all files except [notImportant]
+#   -vvv:     dump everything except .git
 #
 # Special rules:
 #   - Files listed in [important] are ALWAYS included.
@@ -98,7 +98,7 @@ GIT_ROOT=""
 REPO_PREFIX=""
 USE_GIT_IGNORE=false
 
-if [[ $VERBOSITY -eq 0 ]]; then
+if [[ $VERBOSITY -le 1 ]]; then
   if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     GIT_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || true)"
     if [[ -n "$GIT_ROOT" ]] && [[ "$TARGET_DIR" == "$GIT_ROOT"* ]]; then
@@ -199,6 +199,30 @@ include_path() {
   return 0
 }
 
+should_dump_contents() {
+  local rel="$1"
+
+  # Important files always get contents
+  if matches_patterns "$rel" "${IMPORTANT_PATTERNS[@]}"; then
+    return 0
+  fi
+
+  case "$VERBOSITY" in
+  0)
+    return 1
+    ;; # paths only
+  1)
+    return 0
+    ;; # already filtered by include_path
+  2)
+    return 0
+    ;;
+  3)
+    return 0
+    ;;
+  esac
+}
+
 #############################################
 # FILTERED FILE LIST (SAFE + SIMPLE + DEFAULT IGNORES)
 #############################################
@@ -251,7 +275,13 @@ while IFS= read -r -d '' file; do
   local_rel="${file#$TARGET_DIR/}"
   [[ -z "$local_rel" ]] && continue
 
+  # First: is this path included at all?
   if ! include_path "$local_rel" "file"; then
+    continue
+  fi
+
+  # Second: should we dump contents?
+  if ! should_dump_contents "$local_rel"; then
     continue
   fi
 
