@@ -45,7 +45,6 @@ EOF
 
 VERBOSITY=0
 
-# Apply Flags
 while [[ $# -gt 0 ]]; do
   case "$1" in
   -v) VERBOSITY=1 ;;
@@ -93,6 +92,13 @@ DEFAULT_METADATA_IGNORE=(
   ".clang-format"
 )
 mkdir -p "$OUTPUT_DIR"
+
+#############################################
+# Discover all files once
+#############################################
+mapfile -d '' ALL_FILES < <(
+  find "$TARGET_DIR" -type f -print0
+)
 
 IMPORTANT_PATTERNS=()
 NOT_IMPORTANT_PATTERNS=()
@@ -353,7 +359,7 @@ while IFS= read -r -d '' path; do
   fi
 
   SECTION_CONTENTS["$section"]+="${rel}"$'\n'
-done < <(find "$TARGET_DIR" -type f -print0)
+done < <(printf '%s\0' "${ALL_FILES[@]}")
 
 # Helper: print a section only if it has files
 print_section() {
@@ -414,8 +420,7 @@ while IFS= read -r -d '' file; do
     echo
     echo
   } >>"$OUTPUT_FILE"
-
-done < <(find "$TARGET_DIR" -type f -print0)
+done < <(printf '%s\0' "${ALL_FILES[@]}")
 
 if ! $DUMPED_ANY_CONTENT; then
   echo "=== FILE CONTENTS (FILTERED) ===" >>"$OUTPUT_FILE"
