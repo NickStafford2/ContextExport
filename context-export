@@ -347,7 +347,7 @@ while IFS= read -r -d '' path; do
   fi
 
   # Apply user-defined filtering logic (gitignore, notImportant, etc.)
-  if ! include_path "$rel" "file"; then
+  if ! include_path "$rel"; then
     continue
   fi
 
@@ -404,7 +404,7 @@ while IFS= read -r -d '' file; do
   [[ -z "$local_rel" ]] && continue
 
   # First: is this path included at all?
-  if ! include_path "$local_rel" "file"; then
+  if ! include_path "$local_rel"; then
     continue
   fi
 
