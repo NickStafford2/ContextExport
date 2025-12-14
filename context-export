@@ -326,6 +326,12 @@ for path in "${ALL_PATHS[@]}"; do
     echo "-- $section --" >>"$OUTPUT_FILE"
     LAST_SECTION="$section"
   fi
+
+  # Only print files, not directories
+  if [[ "$kind" == "dir" ]]; then
+    continue
+  fi
+
   echo "$rel" >>"$OUTPUT_FILE"
 done
 
