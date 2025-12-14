@@ -98,6 +98,15 @@ GIT_ROOT=""
 REPO_PREFIX=""
 USE_GIT_IGNORE=false
 
+# Submodule detection (needed for gitignore)
+SUBMODULE_PATHS=()
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  mapfile -t SUBMODULE_PATHS < <(
+    git submodule status --recursive 2>/dev/null |
+      awk '{print $2}'
+  )
+fi
+
 if [[ $VERBOSITY -le 1 ]]; then
   if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     GIT_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || true)"
@@ -111,6 +120,11 @@ fi
 
 is_git_ignored() {
   local rel="$1"
+
+  # Never query gitignore inside submodules
+  if is_in_submodule "$rel"; then
+    return 1
+  fi
 
   if ! $USE_GIT_IGNORE; then
     return 1 # "not ignored"
@@ -129,6 +143,18 @@ is_git_ignored() {
   else
     return 1 # not ignored
   fi
+}
+
+#############################################
+# Submodule helpers
+#############################################
+is_in_submodule() {
+  local rel="$1"
+  local sm
+  for sm in "${SUBMODULE_PATHS[@]}"; do
+    [[ "$rel" == "$sm" || "$rel" == "$sm/"* ]] && return 0
+  done
+  return 1
 }
 
 #############################################
@@ -171,6 +197,13 @@ include_path() {
   # Always exclude .git and its contents
   if [[ "$rel" == ".git" || "$rel" == .git/* ]]; then
     return 1
+  fi
+
+  # Skip submodule contents unless explicitly important
+  if is_in_submodule "$rel"; then
+    if ! matches_patterns "$rel" "${IMPORTANT_PATTERNS[@]}"; then
+      return 1
+    fi
   fi
 
   # Important paths are always included
