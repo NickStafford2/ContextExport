@@ -311,6 +311,33 @@ should_dump_contents() {
   echo "=== FILE LIST (RELATIVE TO PROJECT ROOT) ==="
 } >"$OUTPUT_FILE"
 
+{
+  echo ""
+  echo "=== FILTERING RULES ==="
+  echo "Verbosity level: $VERBOSITY"
+  case "$VERBOSITY" in
+  0)
+    echo "- gitignore: respected"
+    echo "- notImportant: respected"
+    ;;
+  1)
+    echo "- gitignore: ignored"
+    echo "- notImportant: respected"
+    ;;
+  2)
+    echo "- gitignore: ignored"
+    echo "- notImportant: ignored"
+    ;;
+  3)
+    echo "- gitignore: ignored"
+    echo "- notImportant: ignored"
+    ;;
+  esac
+  echo "- important: always included"
+  echo "- .git: always excluded"
+  echo ""
+} >>"$OUTPUT_FILE"
+
 # Enumerate FILES ONLY.
 # Directories are inferred from file paths and never printed directly.
 # This guarantees:
