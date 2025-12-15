@@ -309,6 +309,8 @@ should_dump_contents() {
 #############################################
 # FILTERED FILE LIST (files-only, grouped)
 #############################################
+FILES_LISTED_COUNT=0
+
 {
   echo "=== PROJECT ROOT ==="
   echo "$TARGET_DIR"
@@ -382,6 +384,7 @@ while IFS= read -r -d '' path; do
   if ! include_path "$rel"; then
     continue
   fi
+  ((FILES_LISTED_COUNT++))
 
   # Group by top-level directory; root files get their own bucket
   if [[ "$rel" == */* ]]; then
@@ -448,6 +451,8 @@ echo "" >>"$OUTPUT_FILE"
 #############################################
 # Dump file contents
 #############################################
+FILES_DUMPED_COUNT=0
+
 if should_dump_contents "__check__"; then
   echo "=== FILE CONTENTS (FILTERED) ===" >>"$OUTPUT_FILE"
 fi
@@ -472,6 +477,7 @@ for local_rel in "${ORDERED_FILES[@]}"; do
     echo
     echo
   } >>"$OUTPUT_FILE"
+  ((FILES_DUMPED_COUNT++))
 done
 
 if ! $DUMPED_ANY_CONTENT; then
@@ -485,11 +491,16 @@ fi
 {
   echo ""
   echo "=== SUMMARY ==="
-  echo "Files listed: ${#ORDERED_FILES[@]}"
-  echo "Files with contents: $([ "$DUMPED_ANY_CONTENT" = true ] && echo yes || echo no)"
-  echo "Verbosity: $VERBOSITY"
+  echo "Files listed: $FILES_LISTED_COUNT"
+  echo "Files with contents dumped: $FILES_DUMPED_COUNT"
+  echo "Verbosity level: $VERBOSITY"
+  case "$VERBOSITY" in
+  0) echo "Content policy: paths only + [important]" ;;
+  1) echo "Content policy: non-ignored files" ;;
+  2) echo "Content policy: all except [notImportant]" ;;
+  3) echo "Content policy: everything except .git" ;;
+  esac
 } >>"$OUTPUT_FILE"
-
 #############################################
 echo "Complete."
 echo "Output written to:"
