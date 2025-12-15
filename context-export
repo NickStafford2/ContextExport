@@ -25,7 +25,35 @@
 #
 # Output:
 #       ~/context-export/<projectName>/context_<timestamp>.txt
-
+#
+#############################################
+# Pattern matching semantics
+#
+# User-supplied patterns (from .project.env) are matched against
+# paths RELATIVE to the project root.
+#
+# Matching precedence (first match wins):
+#   1. Exact literal match
+#        - "src/main.cpp" matches only that file
+#
+#   2. Directory / prefix match
+#        - "build" matches:
+#            build/*
+#            build/foo/bar.txt
+#        - Trailing slashes are normalized when patterns are loaded
+#
+#   3. Glob match (only if pattern contains glob characters)
+#        - "*.png", "docs/**/*.md", "src/*_test.cpp"
+#
+# Notes:
+#   - Glob matching is intentional and NOT shell-expanded ahead of time
+#   - Patterns without glob characters are never treated as globs
+#   - This avoids surprising matches like "test" matching "contest.cpp"
+#
+# Edge cases:
+#   - Patterns are matched as-is; no path normalization is done here
+#   - Submodule and .git exclusion rules are handled elsewhere
+#############################################
 set -Eeuo pipefail
 shopt -s globstar nullglob
 
