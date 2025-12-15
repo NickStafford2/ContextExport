@@ -293,6 +293,11 @@ matches_patterns() {
   return 1
 }
 
+is_explicitly_important() {
+  local rel="$1"
+  matches_patterns "$rel" "${IMPORTANT_PATTERNS[@]}"
+}
+
 #############################################
 # Phase 7: File inclusion decision logic
 #############################################
@@ -308,14 +313,12 @@ include_path() {
   fi
 
   # Skip submodule contents unless explicitly important
-  if is_in_submodule "$rel"; then
-    if ! matches_patterns "$rel" "${IMPORTANT_PATTERNS[@]}"; then
-      return 1
-    fi
+  if is_in_submodule "$rel" && ! is_explicitly_important "$rel"; then
+    return 1
   fi
 
   # Important paths are always included
-  if matches_patterns "$rel" "${IMPORTANT_PATTERNS[@]}"; then
+  if is_explicitly_important "$rel"; then
     return 0
   fi
 
@@ -329,8 +332,7 @@ include_path() {
     return 1
   fi
 
-  # Otherwise include
-  return 0
+  return 0 # Otherwise include
 }
 
 # Decide whether a selected file should have its contents dumped
@@ -338,7 +340,7 @@ should_dump_contents() {
   local rel="$1"
 
   # Important files always get contents
-  if matches_patterns "$rel" "${IMPORTANT_PATTERNS[@]}"; then
+  if is_explicitly_important "$rel"; then
     return 0
   fi
 
@@ -409,7 +411,7 @@ while IFS= read -r -d '' path; do
   # Loop Step 2: Default structural ignores
   ###########################################
   if is_default_ignored_dir "$rel" &&
-    ! matches_patterns "$rel" "${IMPORTANT_PATTERNS[@]}"; then
+    ! is_explicitly_important "$rel"; then
     continue
   fi
 
@@ -418,7 +420,7 @@ while IFS= read -r -d '' path; do
   ###########################################
   if ! $IGNORE_DEFAULT_METADATA &&
     is_default_metadata_file "$rel" &&
-    ! matches_patterns "$rel" "${IMPORTANT_PATTERNS[@]}"; then
+    ! is_explicitly_important "$rel"; then
     continue
   fi
 
