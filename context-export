@@ -368,7 +368,7 @@ while IFS= read -r -d '' path; do
   done
 
   #### DEFAULT METADATA IGNORES (verbosity 0 only) ###########
-  if [[ $VERBOSITY -eq 0 ]]; then
+  if [[ $VERBOSITY -le 1 ]]; then
     for meta in "${DEFAULT_METADATA_IGNORE[@]}"; do
       if [[ "$rel" == "$meta" ]]; then
         if ! matches_patterns "$rel" "${IMPORTANT_PATTERNS[@]}"; then
