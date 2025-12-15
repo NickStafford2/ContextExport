@@ -454,20 +454,20 @@ mapfile -t OTHER_SECTIONS < <(
 #############################################
 # Phase 8b: Build final ordered file list
 #############################################
+append_sorted_section_files() {
+  local section="$1"
+  local contents="${SECTION_CONTENTS[$section]-}"
+  [[ -z "$contents" ]] && return 0
+
+  while IFS= read -r f; do
+    ORDERED_FILES+=("$f")
+  done < <(printf '%s' "$contents" | LC_ALL=C sort)
+}
+
 ORDERED_FILES=()
-
-# Root files first
-if [[ -n "${SECTION_CONTENTS[$ROOT_SECTION]-}" ]]; then
-  while IFS= read -r f; do
-    ORDERED_FILES+=("$f")
-  done < <(printf '%s' "${SECTION_CONTENTS[$ROOT_SECTION]}" | LC_ALL=C sort)
-fi
-
-# Other sections
+append_sorted_section_files "$ROOT_SECTION"
 for s in "${OTHER_SECTIONS[@]}"; do
-  while IFS= read -r f; do
-    ORDERED_FILES+=("$f")
-  done < <(printf '%s' "${SECTION_CONTENTS[$s]}" | LC_ALL=C sort)
+  append_sorted_section_files "$s"
 done
 
 #############################################
