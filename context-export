@@ -115,38 +115,21 @@ done
 #############################################
 # Derived behavior flags (from verbosity)
 #############################################
+# Policy table:
+#   VERBOSITY → RESPECT_GITIGNORE RESPECT_NOTIMPORTANT DUMP_FILE_CONTENTS IGNORE_DEFAULT_METADATA
+declare -A VERBOSITY_POLICY=(
+  [0]="true  true  false false"
+  [1]="false true  true  false"
+  [2]="false false true  true"
+  [3]="false false true  true"
+)
 
-RESPECT_GITIGNORE=false
-RESPECT_NOTIMPORTANT=false
-DUMP_FILE_CONTENTS=false
-IGNORE_DEFAULT_METADATA=false
-
-case "$VERBOSITY" in
-0)
-  RESPECT_GITIGNORE=true
-  RESPECT_NOTIMPORTANT=true
-  DUMP_FILE_CONTENTS=false
-  IGNORE_DEFAULT_METADATA=false
-  ;;
-1)
-  RESPECT_GITIGNORE=false
-  RESPECT_NOTIMPORTANT=true
-  DUMP_FILE_CONTENTS=true
-  IGNORE_DEFAULT_METADATA=false
-  ;;
-2)
-  RESPECT_GITIGNORE=false
-  RESPECT_NOTIMPORTANT=false
-  DUMP_FILE_CONTENTS=true
-  IGNORE_DEFAULT_METADATA=true
-  ;;
-3)
-  RESPECT_GITIGNORE=false
-  RESPECT_NOTIMPORTANT=false
-  DUMP_FILE_CONTENTS=true
-  IGNORE_DEFAULT_METADATA=true
-  ;;
-esac
+read -r \
+  RESPECT_GITIGNORE \
+  RESPECT_NOTIMPORTANT \
+  DUMP_FILE_CONTENTS \
+  IGNORE_DEFAULT_METADATA <<<"${VERBOSITY_POLICY[$VERBOSITY]}"
+: "${RESPECT_GITIGNORE:?invalid verbosity}"
 
 #############################################
 # Setup paths
