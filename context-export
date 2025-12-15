@@ -55,6 +55,15 @@
 #   - Submodule and .git exclusion rules are handled elsewhere
 #############################################
 set -Eeuo pipefail
+#############################################
+# Error handling
+#############################################
+# Abort immediately on any error and print the line number
+# where the failure occurred. This makes debugging much
+# easier when the script is run on large or unfamiliar projects.
+trap 'echo "Error: command failed on line $LINENO" >&2' ERR
+
+# Enable globs **/*.cpp
 shopt -s globstar nullglob
 
 #############################################
@@ -91,6 +100,42 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
+
+#############################################
+# Derived behavior flags (from verbosity)
+#############################################
+
+RESPECT_GITIGNORE=false
+RESPECT_NOTIMPORTANT=false
+DUMP_FILE_CONTENTS=false
+IGNORE_DEFAULT_METADATA=false
+
+case "$VERBOSITY" in
+0)
+  RESPECT_GITIGNORE=true
+  RESPECT_NOTIMPORTANT=true
+  DUMP_FILE_CONTENTS=false
+  IGNORE_DEFAULT_METADATA=false
+  ;;
+1)
+  RESPECT_GITIGNORE=false
+  RESPECT_NOTIMPORTANT=true
+  DUMP_FILE_CONTENTS=true
+  IGNORE_DEFAULT_METADATA=false
+  ;;
+2)
+  RESPECT_GITIGNORE=false
+  RESPECT_NOTIMPORTANT=false
+  DUMP_FILE_CONTENTS=true
+  IGNORE_DEFAULT_METADATA=true
+  ;;
+3)
+  RESPECT_GITIGNORE=false
+  RESPECT_NOTIMPORTANT=false
+  DUMP_FILE_CONTENTS=true
+  IGNORE_DEFAULT_METADATA=true
+  ;;
+esac
 
 #############################################
 # Setup paths
@@ -179,7 +224,7 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   )
 fi
 
-if [[ $VERBOSITY -le 1 ]]; then
+if $RESPECT_GITIGNORE; then
   if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     GIT_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || true)"
     if [[ -n "$GIT_ROOT" ]] && [[ "$TARGET_DIR" == "$GIT_ROOT"* ]]; then
@@ -289,21 +334,14 @@ include_path() {
     return 0
   fi
 
-  # Highest verbosity: include everything except .git
-  if [[ $VERBOSITY -eq 3 ]]; then
-    return 0
-  fi
-
-  # For lower verbosity levels, respect [notImportant]
-  if matches_patterns "$rel" "${NOT_IMPORTANT_PATTERNS[@]}"; then
+  # Respect [notImportant] only when enabled by verbosity
+  if $RESPECT_NOTIMPORTANT && matches_patterns "$rel" "${NOT_IMPORTANT_PATTERNS[@]}"; then
     return 1
   fi
 
   # Default verbosity also respects .gitignore
-  if [[ $VERBOSITY -eq 0 ]]; then
-    if is_git_ignored "$rel"; then
-      return 1
-    fi
+  if $RESPECT_GITIGNORE && is_git_ignored "$rel"; then
+    return 1
   fi
 
   # Otherwise include
@@ -318,20 +356,7 @@ should_dump_contents() {
     return 0
   fi
 
-  case "$VERBOSITY" in
-  0)
-    return 1
-    ;; # paths only
-  1)
-    return 0
-    ;; # already filtered by include_path
-  2)
-    return 0
-    ;;
-  3)
-    return 0
-    ;;
-  esac
+  $DUMP_FILE_CONTENTS
 }
 
 #############################################
@@ -350,24 +375,8 @@ FILES_LISTED_COUNT=0
   echo ""
   echo "=== FILTERING RULES ==="
   echo "Verbosity level: $VERBOSITY"
-  case "$VERBOSITY" in
-  0)
-    echo "- gitignore: respected"
-    echo "- notImportant: respected"
-    ;;
-  1)
-    echo "- gitignore: ignored"
-    echo "- notImportant: respected"
-    ;;
-  2)
-    echo "- gitignore: ignored"
-    echo "- notImportant: ignored"
-    ;;
-  3)
-    echo "- gitignore: ignored"
-    echo "- notImportant: ignored"
-    ;;
-  esac
+  $RESPECT_GITIGNORE && echo "- gitignore: respected" || echo "- gitignore: ignored"
+  $RESPECT_NOTIMPORTANT && echo "- notImportant: respected" || echo "- notImportant: ignored"
   echo "- important: always included"
   echo "- .git: always excluded"
   echo ""
@@ -398,7 +407,7 @@ while IFS= read -r -d '' path; do
   done
 
   #### DEFAULT METADATA IGNORES (verbosity 0 only) ###########
-  if [[ $VERBOSITY -le 1 ]]; then
+  if ! $IGNORE_DEFAULT_METADATA; then
     for meta in "${DEFAULT_METADATA_IGNORE[@]}"; do
       if [[ "$rel" == "$meta" ]]; then
         if ! matches_patterns "$rel" "${IMPORTANT_PATTERNS[@]}"; then
@@ -497,7 +506,7 @@ for local_rel in "${ORDERED_FILES[@]}"; do
   {
     echo "=== FILE: $local_rel ==="
     # Ignore binary files.
-    if grep -Iq . "$file"; then
+    if grep -Iq . -- "$file"; then
       cat "$file"
     else
       echo "[binary file omitted]"
