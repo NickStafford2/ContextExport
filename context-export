@@ -463,7 +463,12 @@ for local_rel in "${ORDERED_FILES[@]}"; do
   DUMPED_ANY_CONTENT=true
   {
     echo "=== FILE: $local_rel ==="
-    cat "$file"
+    # Ignore binary files.
+    if grep -Iq . "$file"; then
+      cat "$file"
+    else
+      echo "[binary file omitted]"
+    fi
     echo
     echo
   } >>"$OUTPUT_FILE"
@@ -473,6 +478,17 @@ if ! $DUMPED_ANY_CONTENT; then
   echo "=== FILE CONTENTS (FILTERED) ===" >>"$OUTPUT_FILE"
   echo "(no file contents included at this verbosity)" >>"$OUTPUT_FILE"
 fi
+
+#############################################
+# Summary Block
+#############################################
+{
+  echo ""
+  echo "=== SUMMARY ==="
+  echo "Files listed: ${#ORDERED_FILES[@]}"
+  echo "Files with contents: $([ "$DUMPED_ANY_CONTENT" = true ] && echo yes || echo no)"
+  echo "Verbosity: $VERBOSITY"
+} >>"$OUTPUT_FILE"
 
 #############################################
 echo "Complete."
