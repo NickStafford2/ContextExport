@@ -526,7 +526,7 @@ for local_rel in "${ORDERED_FILES[@]}"; do
     echo
     echo
   } >>"$OUTPUT_FILE"
-  ((FILES_DUMPED_COUNT++))
+  ((++FILES_DUMPED_COUNT))
 done
 
 if ! $DUMPED_ANY_CONTENT; then
