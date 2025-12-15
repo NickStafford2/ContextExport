@@ -54,21 +54,12 @@
 #   - Patterns are matched as-is; no path normalization is done here
 #   - Submodule and .git exclusion rules are handled elsewhere
 #
+
 #############################################
-# Architecture overview:
-#   1. Discover all files under project root
-#   2. Load user config (.project.env)
-#   3. Derive policy from verbosity
-#   4. Apply ignore + inclusion rules
-#   5. Group files by top-level directory
-#   6. Emit file list
-#   7. Emit file contents (optional)
-#   8. Emit summary
+# Phase 0: Safety, shell options, and invariants
 #############################################
 set -Eeuo pipefail
-#############################################
-# Error handling
-#############################################
+
 # Abort immediately on any error and print the line number
 # where the failure occurred. This makes debugging much
 # easier when the script is run on large or unfamiliar projects.
@@ -78,7 +69,7 @@ trap 'echo "Error: command failed on line $LINENO" >&2' ERR
 shopt -s globstar nullglob
 
 #############################################
-# Parse flags
+# Phase 1: Command-line interface parsing
 #############################################
 usage() {
   cat <<EOF
@@ -113,7 +104,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 #############################################
-# Derived behavior flags (from verbosity)
+# Phase 2: Policy derivation (verbosity → behavior)
 #############################################
 # Policy table:
 #   VERBOSITY → RESPECT_GITIGNORE RESPECT_NOTIMPORTANT DUMP_FILE_CONTENTS IGNORE_DEFAULT_METADATA
@@ -132,7 +123,7 @@ read -r \
 : "${RESPECT_GITIGNORE:?invalid verbosity}"
 
 #############################################
-# Setup paths
+# Phase 3: Environment and workspace discovery
 #############################################
 TARGET_DIR="$(pwd)"
 PROJECT_NAME="$(basename "$TARGET_DIR")"
@@ -162,7 +153,7 @@ DEFAULT_METADATA_IGNORE=(
 mkdir -p "$OUTPUT_DIR"
 
 #############################################
-# Discover all files once
+# Phase 4: File discovery (single filesystem pass)
 #############################################
 mapfile -d '' ALL_FILES < <(
   find "$TARGET_DIR" -type f -print0
@@ -172,7 +163,7 @@ IMPORTANT_PATTERNS=()
 NOT_IMPORTANT_PATTERNS=()
 
 #############################################
-# Parse .project.env (important + notImportant)
+# Phase 5: User configuration loading (.project.env)
 #############################################
 if [[ -f "$CONFIG_FILE" ]]; then
   current=""
@@ -203,7 +194,7 @@ if [[ -f "$CONFIG_FILE" ]]; then
 fi
 
 #############################################
-# Git ignore integration (default verbosity)
+# Phase 6a: Git ignore mechanics
 #############################################
 GIT_ROOT=""
 REPO_PREFIX=""
@@ -257,7 +248,7 @@ is_git_ignored() {
 }
 
 #############################################
-# Submodule helpers
+# Phase 6b: Submodule detection helpers
 #############################################
 is_in_submodule() {
   local rel="$1"
@@ -269,7 +260,7 @@ is_in_submodule() {
 }
 
 #############################################
-# Pattern matching helpers
+# Phase 6c: Pattern matching helpers
 #############################################
 matches_patterns() {
   local rel="$1"
@@ -303,7 +294,7 @@ matches_patterns() {
 }
 
 #############################################
-# Decide whether to include a path
+# Phase 7: File inclusion decision logic
 #############################################
 include_path() {
   local rel="$1" # path relative to TARGET_DIR, no leading "./"
@@ -342,6 +333,7 @@ include_path() {
   return 0
 }
 
+# Decide whether a selected file should have its contents dumped
 should_dump_contents() {
   local rel="$1"
 
@@ -353,8 +345,33 @@ should_dump_contents() {
   $DUMP_FILE_CONTENTS
 }
 
+is_default_ignored_dir() {
+  local rel="$1"
+  local d
+  for d in "${DEFAULT_IGNORE_DIRS[@]}"; do
+    [[ "$rel" == "$d/"* ]] && return 0
+  done
+  return 1
+}
+
+is_default_metadata_file() {
+  local rel="$1"
+  local m
+  for m in "${DEFAULT_METADATA_IGNORE[@]}"; do
+    [[ "$rel" == "$m" ]] && return 0
+  done
+  return 1
+}
+
 #############################################
-# FILTERED FILE LIST (files-only, grouped)
+# Phase 8: File selection, grouping, and ordering
+#
+# For each discovered file:
+#   1) Normalize path relative to project root
+#   2) Apply default structural ignores (unless [important])
+#   3) Apply default metadata ignores (verbosity-dependent)
+#   4) Apply user-defined inclusion policy
+#   5) Assign file to a logical section
 #############################################
 FILES_LISTED_COUNT=0
 
@@ -376,48 +393,47 @@ FILES_LISTED_COUNT=0
   echo ""
 } >>"$OUTPUT_FILE"
 
-# Enumerate FILES ONLY.
-# Directories are inferred from file paths and never printed directly.
-# This guarantees:
-#   - no empty sections
-#   - root files are contiguous
-#   - no duplicate "(root files)" headers
-
-declare -A SECTION_CONTENTS=() # section -> newline-separated file list
+# Files are grouped by their top-level directory.
+# Root-level files are grouped under a synthetic "(root files)" section.
+declare -A SECTION_CONTENTS=()
 ROOT_SECTION="(root files)"
 
 while IFS= read -r -d '' path; do
+  ###########################################
+  # Loop Step 1: Normalize relative path
+  ###########################################
   rel="${path#"${TARGET_DIR}/"}"
   [[ -z "$rel" || "$rel" == "." ]] && continue
 
-  #### DEFAULT IGNORES ######################################
-  # Always ignore these unless explicitly overridden in `[important]`.
-  for ignore in "${DEFAULT_IGNORE_DIRS[@]}"; do
-    if [[ "$rel" == "$ignore/"* ]]; then
-      if ! matches_patterns "$rel" "${IMPORTANT_PATTERNS[@]}"; then
-        continue 2
-      fi
-    fi
-  done
-
-  #### DEFAULT METADATA IGNORES (verbosity 0 only) ###########
-  if ! $IGNORE_DEFAULT_METADATA; then
-    for meta in "${DEFAULT_METADATA_IGNORE[@]}"; do
-      if [[ "$rel" == "$meta" ]]; then
-        if ! matches_patterns "$rel" "${IMPORTANT_PATTERNS[@]}"; then
-          continue 2
-        fi
-      fi
-    done
+  ###########################################
+  # Loop Step 2: Default structural ignores
+  ###########################################
+  if is_default_ignored_dir "$rel" &&
+    ! matches_patterns "$rel" "${IMPORTANT_PATTERNS[@]}"; then
+    continue
   fi
 
-  # Apply user-defined filtering logic (gitignore, notImportant, etc.)
+  ###########################################
+  # Loop Step 3: Default metadata ignores
+  ###########################################
+  if ! $IGNORE_DEFAULT_METADATA &&
+    is_default_metadata_file "$rel" &&
+    ! matches_patterns "$rel" "${IMPORTANT_PATTERNS[@]}"; then
+    continue
+  fi
+
+  ###########################################
+  # Loop Step 4: User-defined inclusion policy
+  ###########################################
   if ! include_path "$rel"; then
     continue
   fi
+
   ((FILES_LISTED_COUNT++))
 
-  # Group by top-level directory; root files get their own bucket
+  ###########################################
+  # Loop Step 5: Section assignment
+  ###########################################
   if [[ "$rel" == */* ]]; then
     section="${rel%%/*}"
   else
@@ -427,7 +443,7 @@ while IFS= read -r -d '' path; do
   SECTION_CONTENTS["$section"]+="${rel}"$'\n'
 done < <(printf '%s\0' "${ALL_FILES[@]}")
 
-# Then all other sections, alphabetically
+# Determine section display order
 mapfile -t OTHER_SECTIONS < <(
   for s in "${!SECTION_CONTENTS[@]}"; do
     [[ "$s" == "$ROOT_SECTION" ]] && continue
@@ -436,7 +452,7 @@ mapfile -t OTHER_SECTIONS < <(
 )
 
 #############################################
-# Build ordered file list for content dumping
+# Phase 8b: Build final ordered file list
 #############################################
 ORDERED_FILES=()
 
@@ -455,7 +471,7 @@ for s in "${OTHER_SECTIONS[@]}"; do
 done
 
 #############################################
-# Helpers:
+# Phase 9a: Output helpers
 #############################################
 # print a section only if it has files
 print_section() {
@@ -480,7 +496,7 @@ done
 echo "" >>"$OUTPUT_FILE"
 
 #############################################
-# Dump file contents
+# Phase 9b: File content emission
 #############################################
 FILES_DUMPED_COUNT=0
 
@@ -517,7 +533,7 @@ if ! $DUMPED_ANY_CONTENT; then
 fi
 
 #############################################
-# Summary Block
+# Phase 10: Summary and completion
 #############################################
 {
   echo ""
@@ -532,7 +548,7 @@ fi
   3) echo "Content policy: everything except .git" ;;
   esac
 } >>"$OUTPUT_FILE"
-#############################################
+
 echo "Complete."
 echo "Output written to:"
 echo "$OUTPUT_FILE"
