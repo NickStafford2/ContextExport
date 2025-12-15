@@ -431,7 +431,7 @@ while IFS= read -r -d '' path; do
     continue
   fi
 
-  ((FILES_LISTED_COUNT++))
+  ((++FILES_LISTED_COUNT))
 
   ###########################################
   # Loop Step 5: Section assignment
