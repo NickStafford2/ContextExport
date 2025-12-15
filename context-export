@@ -53,6 +53,17 @@
 # Edge cases:
 #   - Patterns are matched as-is; no path normalization is done here
 #   - Submodule and .git exclusion rules are handled elsewhere
+#
+#############################################
+# Architecture overview:
+#   1. Discover all files under project root
+#   2. Load user config (.project.env)
+#   3. Derive policy from verbosity
+#   4. Apply ignore + inclusion rules
+#   5. Group files by top-level directory
+#   6. Emit file list
+#   7. Emit file contents (optional)
+#   8. Emit summary
 #############################################
 set -Eeuo pipefail
 #############################################
