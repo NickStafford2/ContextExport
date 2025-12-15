@@ -396,6 +396,14 @@ while IFS= read -r -d '' path; do
   SECTION_CONTENTS["$section"]+="${rel}"$'\n'
 done < <(printf '%s\0' "${ALL_FILES[@]}")
 
+# Then all other sections, alphabetically
+mapfile -t OTHER_SECTIONS < <(
+  for s in "${!SECTION_CONTENTS[@]}"; do
+    [[ "$s" == "$ROOT_SECTION" ]] && continue
+    echo "$s"
+  done | LC_ALL=C sort
+)
+
 #############################################
 # Build ordered file list for content dumping
 #############################################
@@ -433,14 +441,6 @@ print_section() {
 
 # Root files first (if any)
 print_section "$ROOT_SECTION"
-
-# Then all other sections, alphabetically
-mapfile -t OTHER_SECTIONS < <(
-  for s in "${!SECTION_CONTENTS[@]}"; do
-    [[ "$s" == "$ROOT_SECTION" ]] && continue
-    echo "$s"
-  done | LC_ALL=C sort
-)
 
 for s in "${OTHER_SECTIONS[@]}"; do
   print_section "$s"
