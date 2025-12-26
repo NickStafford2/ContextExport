@@ -128,7 +128,7 @@ read -r \
 TARGET_DIR="$(pwd)"
 PROJECT_NAME="$(basename "$TARGET_DIR")"
 TIMESTAMP="$(date +%Y%m%d_%H%M)"
-OUTPUT_DIR="$HOME/context-export/$PROJECT_NAME"
+OUTPUT_DIR="$HOME/context-export/out/$PROJECT_NAME"
 OUTPUT_FILE="$OUTPUT_DIR/context_${TIMESTAMP}.txt"
 CONFIG_FILE="$TARGET_DIR/.project.env"
 DEFAULT_IGNORE_DIRS=(
