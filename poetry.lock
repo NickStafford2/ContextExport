@@ -92,5 +92,5 @@ dev = ["argcomplete", "attrs (>=19.2)", "hypothesis (>=3.56)", "mock", "requests
 
 [metadata]
 lock-version = "2.1"
-python-versions = ">=3.11"
-content-hash = "f8962215145e7cc22ddcf70d06bb2360a89c0e844c85df6c66ef28b4333249b4"
+python-versions = ">=3.12"
+content-hash = "ea642282319ebeec3543f7d38ae8a41972cafb8a6fa8a9560d3156d7858641fb"
