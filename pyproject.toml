@@ -1,0 +1,26 @@
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
+
+[project]
+name = "context-export"
+version = "0.0.1"
+description = "Export important project context to a single output for LLMs."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+context-export = "context_export.cli:main"
+
+[tool.poetry]
+# Keep this table even if you're using [project]; Poetry still uses it for some
+# project management behaviors and future Poetry-specific config.
+# (You can leave it minimal like this.)
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.0"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
