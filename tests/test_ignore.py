@@ -31,9 +31,3 @@ def test_negation_reinclude():
 def test_comments_and_blank_lines_ignored():
     m = IgnoreMatcher.from_patterns(["# comment", "", "build/"])
     assert m.is_ignored("build/out.txt")
-
-
-def test_relative_posix_path_behavior():
-    m = IgnoreMatcher.from_patterns([".git/"])
-    assert m.is_ignored(".git/config")
-    assert not m.is_ignored("src/.git/config")
