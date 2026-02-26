@@ -227,17 +227,20 @@ def resolve_important_files(ctx: SelectionContext, all_files: list[Path]) -> lis
 def select_files_and_important(ctx: SelectionContext) -> tuple[list[Path], list[Path]]:
     """
     Main selection pipeline. Produces the final list of files that should appear
-    in the FILE LIST section.
+    in the FILE LIST section, plus the resolved important files list.
     """
-    paths = discover_all_files(ctx)
+    all_files = discover_all_files(ctx)
 
-    # Unified ignore semantics (gitignore-style patterns)
-    paths = filter_ignored_files(ctx, paths)
+    # Resolve important against the full file set so important can override exclusions.
+    important = resolve_important_files(ctx, all_files)
 
-    important = resolve_important_files(ctx, paths)
-    paths = merge_important_files(ctx, paths, important)
+    # Apply unified ignore semantics to the directory listing.
+    selected = filter_ignored_files(ctx, all_files)
 
-    return paths, important
+    # Merge important back in (important overrides exclusions except .git which is blocked earlier).
+    selected = merge_important_files(ctx, selected, important)
+
+    return selected, important
 
 
 def is_inside_root(root: Path, p: Path) -> bool:
