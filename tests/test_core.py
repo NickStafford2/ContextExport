@@ -5,14 +5,13 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from context_export.core import (
-    Config,
+from context_export.config import Config, load_config
+from context_export.core import run
+from context_export.selection import (
     SelectionContext,
     discover_all_files,
-    load_config,
     merge_important_files,
     resolve_important_files,
-    run,
     select_files_and_important,
 )
 
@@ -41,7 +40,7 @@ def test_discover_all_files_finds_all_files(tmp_path: Path):
     ctx = SelectionContext(root=tmp_path, config=Config())
     files = discover_all_files(ctx)
 
-    rel = sorted(str(p.relative_to(tmp_path)) for p in files)
+    rel = sorted(str(p.relative_to(tmp_path).as_posix()) for p in files)
     assert rel == [".git/config", "a.txt", "dir/b.txt"]
 
 
@@ -50,8 +49,11 @@ def test_resolve_important_files_only_returns_existing_files(tmp_path: Path):
     cfg = Config(important_files=("README.md", "missing.md"))
     ctx = SelectionContext(root=tmp_path, config=cfg)
 
-    resolved = resolve_important_files(ctx)
-    rel = [str(p.relative_to(tmp_path)) for p in resolved]
+    # resolve_important_files matches against discovered files
+    all_files = discover_all_files(ctx)
+    resolved = resolve_important_files(ctx, all_files)
+
+    rel = [str(p.relative_to(tmp_path).as_posix()) for p in resolved]
     assert rel == ["README.md"]
 
 
@@ -68,7 +70,7 @@ def test_merge_important_files_deduplicates_and_sorts_by_relative_path(tmp_path:
     important = [a]
 
     merged = merge_important_files(ctx, selected, important)
-    rel = [str(p.relative_to(tmp_path)) for p in merged]
+    rel = [str(p.relative_to(tmp_path).as_posix()) for p in merged]
 
     # Sorted and deduped
     assert rel == ["a.txt", "dir/b.txt"]
@@ -86,8 +88,8 @@ def test_select_files_excludes_by_patterns_but_keeps_important_files_even_if_ign
     )
     ctx = SelectionContext(root=tmp_path, config=cfg)
 
-    selected = select_files_and_important(ctx)
-    rel = [str(p.relative_to(tmp_path)) for p in selected]
+    selected_files, _important_files = select_files_and_important(ctx)
+    rel = [str(p.relative_to(tmp_path).as_posix()) for p in selected_files]
 
     assert "keep.txt" in rel
     assert ".venv/note.txt" in rel
@@ -163,10 +165,10 @@ def test_config_exclude_from_dir_list_uses_gitignore_semantics(tmp_path: Path):
     )
     ctx = SelectionContext(root=tmp_path, config=cfg)
 
-    selected = select_files_and_important(ctx)
-    rel = sorted(str(p.relative_to(tmp_path)) for p in selected)
+    selected_files, _important_files = select_files_and_important(ctx)
+    rel = sorted(str(p.relative_to(tmp_path).as_posix()) for p in selected_files)
 
-    assert rel == ["also_keep.txt", "keep.txt"]
+    assert rel == ["keep.txt", "nested/also_keep.txt"]
 
 
 def test_git_is_always_excluded_even_if_marked_important(tmp_path: Path):
@@ -178,8 +180,8 @@ def test_git_is_always_excluded_even_if_marked_important(tmp_path: Path):
     )
     ctx = SelectionContext(root=tmp_path, config=cfg)
 
-    selected = select_files_and_important(ctx)
-    rel = [str(p.relative_to(tmp_path)) for p in selected]
+    selected_files, _important_files = select_files_and_important(ctx)
+    rel = [str(p.relative_to(tmp_path).as_posix()) for p in selected_files]
 
     assert ".git/config" not in rel
 
@@ -200,7 +202,7 @@ def test_symlink_dir_is_not_traversed_and_is_reported(tmp_path: Path):
     ctx.include_symlink_files = True
 
     files = discover_all_files(ctx)
-    rel = sorted(str(p.relative_to(tmp_path)) for p in files)
+    rel = sorted(str(p.relative_to(tmp_path).as_posix()) for p in files)
 
     # should include real/inside.txt
     assert "real/inside.txt" in rel
@@ -209,5 +211,7 @@ def test_symlink_dir_is_not_traversed_and_is_reported(tmp_path: Path):
     assert "linkdir/inside.txt" not in rel
 
     # should record the skipped dir
-    skipped = [str(p.relative_to(tmp_path)) for p, _ in ctx.skipped_symlink_dirs]
+    skipped = [
+        str(p.relative_to(tmp_path).as_posix()) for p, _ in ctx.skipped_symlink_dirs
+    ]
     assert "linkdir" in skipped
