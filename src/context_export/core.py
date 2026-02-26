@@ -19,7 +19,7 @@ def load_config(project_root: Path, filename: str = "context-export.toml") -> Co
     """
     cfg_path = project_root / filename
     if not cfg_path.exists():
-        print("no config exists", cfg_path)
+        print("No context-export.toml exists at", cfg_path)
         return Config()
 
     data = tomllib.loads(cfg_path.read_text(encoding="utf-8"))
@@ -64,7 +64,6 @@ def resolve_important_files(
 def run(project_root: str | None = None) -> str:
     root = Path(project_root or ".").resolve()
     cfg = load_config(root)
-    print("djhka;fjk;al")
 
     lines: list[str] = []
     lines.append("=== PROJECT ROOT ===")
@@ -81,4 +80,21 @@ def run(project_root: str | None = None) -> str:
     for path in resolve_important_files(root, cfg.important_files):
         lines.append(str(path.relative_to(root)))
 
+    lines.append("")
+    lines.append("=== IMPORTANT FILE CONTENTS ===")
+    lines.append("")
+
+    for path in resolve_important_files(root, cfg.important_files):
+        rel = path.relative_to(root)
+
+        lines.append(f"--- {rel} ---")
+        lines.append("")
+
+        try:
+            content = path.read_text(encoding="utf-8")
+        except Exception as e:
+            content = f"[ERROR READING FILE: {e}]"
+
+        lines.append(content)
+        lines.append("")
     return "\n".join(lines)
