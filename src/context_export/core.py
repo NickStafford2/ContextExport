@@ -153,10 +153,14 @@ def load_config(project_root: Path, filename: str = "context-export.toml") -> Co
     data = tomllib.loads(cfg_path.read_text(encoding="utf-8"))
 
     section = data.get("context_export", {})
-    exclude_dirs = tuple(section.get("exclude_dirs", Config.exclude_from_dir_list))
+    exclude__from_dir_list = tuple(
+        section.get("exclude_dirs", Config.exclude_from_dir_list)
+    )
     important_files = tuple(section.get("important_files", []))
 
-    return Config(exclude_from_dir_list=exclude_dirs, important_files=important_files)
+    return Config(
+        exclude_from_dir_list=exclude__from_dir_list, important_files=important_files
+    )
 
 
 def run(project_root: str | None = None) -> str:

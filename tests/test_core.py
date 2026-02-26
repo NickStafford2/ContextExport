@@ -136,7 +136,7 @@ def test_run_output_structure_and_includes_important_contents(tmp_path: Path):
         tmp_path / "context-export.toml",
         """
 [context_export]
-exclude_dirs = [".git", ".venv", "__pycache__", ".pytest_cache"]
+exclude_from_dir_list= [".git", ".venv", "__pycache__", ".pytest_cache"]
 important_files = ["README.md"]
 """.lstrip(),
     )
@@ -169,7 +169,7 @@ def test_run_skips_excluded_dirs_in_file_list(tmp_path: Path):
         tmp_path / "context-export.toml",
         """
 [context_export]
-exclude_dirs = [".venv"]
+exclude_from_dir_list = [".venv"]
 important_files = []
 """.lstrip(),
     )
