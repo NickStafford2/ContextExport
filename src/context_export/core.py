@@ -57,7 +57,6 @@ def resolve_important_files(
         p = (project_root / rel).resolve()
         if p.exists() and p.is_file():
             resolved.append(p)
-    print(resolved.__len__())
     return resolved
 
 
