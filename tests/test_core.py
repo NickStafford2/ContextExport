@@ -13,7 +13,7 @@ from context_export.core import (
     merge_important_files,
     resolve_important_files,
     run,
-    select_files,
+    select_files_and_important,
 )
 
 
@@ -86,7 +86,7 @@ def test_select_files_excludes_by_patterns_but_keeps_important_files_even_if_ign
     )
     ctx = SelectionContext(root=tmp_path, config=cfg)
 
-    selected = select_files(ctx)
+    selected = select_files_and_important(ctx)
     rel = [str(p.relative_to(tmp_path)) for p in selected]
 
     assert "keep.txt" in rel
@@ -163,7 +163,7 @@ def test_config_exclude_from_dir_list_uses_gitignore_semantics(tmp_path: Path):
     )
     ctx = SelectionContext(root=tmp_path, config=cfg)
 
-    selected = select_files(ctx)
+    selected = select_files_and_important(ctx)
     rel = sorted(str(p.relative_to(tmp_path)) for p in selected)
 
     assert rel == ["also_keep.txt", "keep.txt"]
@@ -178,7 +178,7 @@ def test_git_is_always_excluded_even_if_marked_important(tmp_path: Path):
     )
     ctx = SelectionContext(root=tmp_path, config=cfg)
 
-    selected = select_files(ctx)
+    selected = select_files_and_important(ctx)
     rel = [str(p.relative_to(tmp_path)) for p in selected]
 
     assert ".git/config" not in rel
