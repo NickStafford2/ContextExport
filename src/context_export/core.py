@@ -3,7 +3,11 @@ from __future__ import annotations
 from pathlib import Path
 import tomllib
 from .config import Config
-from .selection import SelectionContext, select_files, resolve_important_files
+from .selection import (
+    SelectionContext,
+    select_files_and_important,
+    resolve_important_files,
+)
 from .render import render_context
 
 
@@ -57,7 +61,7 @@ def run(project_root: str | None = None) -> str:
         gitignore_patterns=gitignore_patterns,
     )
 
-    (selected_files, important_file_paths) = select_files(ctx)
+    (selected_files, important_file_paths) = select_files_and_important(ctx)
 
     return render_context(
         root=root,

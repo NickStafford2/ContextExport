@@ -185,7 +185,7 @@ def resolve_important_files(ctx: SelectionContext) -> list[Path]:
     return resolved
 
 
-def select_files(ctx: SelectionContext) -> tuple[list[Path], list[Path]]:
+def select_files_and_important(ctx: SelectionContext) -> tuple[list[Path], list[Path]]:
     """
     Main selection pipeline. Produces the final list of files that should appear
     in the FILE LIST section.
