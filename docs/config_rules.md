@@ -1,148 +1,57 @@
-# File Selection Rules
-Context Export produces two related outputs:
+# Configuration Rules
 
-1. **Directory List**
-   A deterministic list of file paths printed under:
+`context-export.toml` controls how Context Export selects files.
 
-   ```
-   === FILE LIST (RELATIVE TO PROJECT ROOT) ===
-   ```
+It defines:
 
-2. **Printed File Contents**
-   A deterministic set of files whose full contents are printed under:
-
-   ```
-   === IMPORTANT FILE CONTENTS ===
-   ```
-
-Both outputs are governed by `context-export.toml`.
-
-# Configuration
-`context-export.toml` supports:
-
-```
+```toml
 [context_export]
 exclude_from_dir_list = []
 important_files = []
 ```
 
-Both arrays use **.gitignore-style pattern syntax**.
+Both fields use `.gitignore`-style pattern syntax.
 
-Note:
-* Context Export does **not** currently read `.gitignore` files from the repository.
-* Only the patterns defined in `context-export.toml` are applied.
-* Future versions may add `.gitignore` support.
+# Purpose of Each Field
+## `exclude_from_dir_list`
+Defines files that should be removed from the directory list.
+If a file matches one of these patterns, it will not appear in:
 
-# Core Principle
-`important_files` is absolute.
+This setting affects only the directory list.
+It does not control which file contents are printed.
 
-Any file that matches `important_files`:
-* Will appear in the directory list.
-* Will have its contents printed.
-* Overrides:
-  * internal ignore defaults
-  * exclude_from_dir_list
-  * future .gitignore support
-  * any other exclusion mechanism
+## `important_files`
+Defines files that must always be included in the directory list.
+Defines files whose content must always be printed to the console after.
 
-# Directory List Rules
-The directory list is built in the following stages.
+This rule is absolute.
+No other rule can prevent an important file from being included.
 
-## Rule 0 — Internal Ignore Defaults (Discovery Optimization)
-Context Export maintains an internal set of ignore patterns for performance and sanity.
-Examples include:
+# Precedence
+When both settings apply to the same file:
+1. `exclude_from_dir_list` removes files from the directory list.
+2. `important_files` overrides all exclusions.
+If a file matches `important_files`, it is included regardless of any exclusion pattern.
 
-* `.git/`
-* `node_modules/`
-* `.venv/`
-* `__pycache__/`
-* build/cache directories
+# What Gets Printed
+* The directory list contains all discovered files,
+  minus those excluded,
+  plus any important files.
+* The contents section contains only files that match `important_files`.
 
-**These defaults are not authoritative filters.**
-They may be overridden by `important_files`.
+No other files have their contents printed.
 
-If a file matches `important_files`, it must appear in the final directory list even if it resides inside one of these default-ignored directories.
+# Valid Important Files
+An important file will be printed if it:
+* Exists
+* Is a regular file
+* Is inside the project root
 
-## Rule 1 — Default Discovery Set
-Context Export discovers all regular files inside the project root (subject to internal traversal optimization).
+If it cannot be read, an error placeholder is printed instead.
 
-This forms the initial candidate set.
+# Design Guarantee
+`important_files` is authoritative.
 
-## Rule 2 — Apply `exclude_from_dir_list`
-Any file whose relative path matches a pattern in `exclude_from_dir_list` is removed from the directory list.
+It guarantees deterministic inclusion of critical files, even if they would otherwise be excluded.
 
-These patterns behave like `.gitignore` patterns.
-
-## Rule 3 — Apply `important_files` Override
-
-Any file whose relative path matches a pattern in `important_files`:
-
-* Is added back to the directory list if previously excluded.
-* Is included even if it was skipped due to internal ignore defaults.
-* Is included even if it matches an exclusion pattern.
-
-This override is absolute.
-
----
-
-## Rule 4 — Final Directory List
-
-The final directory list is:
-
-* De-duplicated
-* Deterministically sorted by relative path from project root
-* Printed to console
-
----
-
-# Printed File Contents Rules
-
-The printed file contents section is governed solely by `important_files`.
-
-## Rule 1 — Only Important Files Are Printed
-
-A file’s contents are printed **only if it matches `important_files`.**
-
-No other files are printed.
-
----
-
-## Rule 2 — Absolute Override
-
-If a file matches `important_files`, its contents are printed regardless of:
-
-* Internal ignore defaults
-* `exclude_from_dir_list`
-* Future `.gitignore` support
-* Any other filtering mechanism
-
----
-
-## Rule 3 — Validity Constraints
-
-An important file will be printed if:
-
-* It exists
-* It is a regular file
-* It is inside the project root
-
-If the file cannot be read, an error placeholder is printed in place of contents.
-
-# Summary of Precedence
-From lowest to highest authority:
-
-1. Internal ignore defaults (optimization only)
-2. `exclude_from_dir_list`
-3. `important_files` (absolute override)
-
-
-
-# Design Intent
-* The directory list represents a filtered snapshot of the project.
-* The printed file contents represent a curated, authoritative subset.
-* `important_files` exists to guarantee deterministic inclusion regardless of other rules.
-* Internal ignore defaults exist only for performance and safety, not for authority.
-
-
-
-Important Files Should Be Printed and included in the dire list, even if in the Excluded From Directory List List. 
+This ensures important project context is never accidentally omitted.
