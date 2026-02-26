@@ -142,3 +142,7 @@ From lowest to highest authority:
 * The printed file contents represent a curated, authoritative subset.
 * `important_files` exists to guarantee deterministic inclusion regardless of other rules.
 * Internal ignore defaults exist only for performance and safety, not for authority.
+
+
+
+Important Files Should Be Printed and included in the dire list, even if in the Excluded From Directory List List. 
