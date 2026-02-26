@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from context_export.ignore import IgnoreMatcher
 
 
