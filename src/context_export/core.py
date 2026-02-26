@@ -16,7 +16,7 @@ class Config:
         ".pytest_cache/",
     )
     important_files: tuple[str, ...] = ()
-    # later: include_globs, exclude_globs, respect_gitignore, verbosity, etc.
+    respect_gitignore: bool = True
 
 
 @dataclass(slots=True)
@@ -233,15 +233,17 @@ def load_config(project_root: Path, filename: str = "context-export.toml") -> Co
         return Config()
 
     data = tomllib.loads(cfg_path.read_text(encoding="utf-8"))
-
     section = data.get("context_export", {})
     exclude_from_dir_list = tuple(
         section.get("exclude_from_dir_list", Config.exclude_from_dir_list)
     )
     important_files = tuple(section.get("important_files", []))
+    respect_gitignore = section.get("respect_gitignore", True)
 
     return Config(
-        exclude_from_dir_list=exclude_from_dir_list, important_files=important_files
+        exclude_from_dir_list=exclude_from_dir_list,
+        important_files=important_files,
+        respect_gitignore=respect_gitignore,
     )
 
 
@@ -259,12 +261,13 @@ def load_root_gitignore_patterns(root: Path) -> tuple[str, ...]:
 def run(project_root: str | None = None) -> str:
     root = Path(project_root or ".").resolve()
     cfg = load_config(root)
-    gitignore_patterns = load_root_gitignore_patterns(root)
-
+    gitignore_patterns = (
+        load_root_gitignore_patterns(root) if cfg.respect_gitignore else ()
+    )
     ctx = SelectionContext(
         root=root,
         config=cfg,
-        respect_gitignore=bool(gitignore_patterns),
+        respect_gitignore=cfg.respect_gitignore,
         gitignore_patterns=gitignore_patterns,
     )
 

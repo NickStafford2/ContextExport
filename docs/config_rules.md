@@ -8,6 +8,7 @@ It defines:
 [context_export]
 exclude_from_dir_list = []
 important_files = []
+respect_gitignore = true
 ```
 
 Both fields use **.gitignore-style pattern syntax** (`gitwildmatch` semantics).

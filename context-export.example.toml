@@ -17,3 +17,4 @@ important_files = [
   "src/context_export/cli.py",
   # "tests/test_core.py",
 ]
+respect_gitignore = true # default
