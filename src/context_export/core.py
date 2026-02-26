@@ -10,10 +10,10 @@ from .ignore import IgnoreMatcher, to_rel_posix
 @dataclass(frozen=True)
 class Config:
     exclude_from_dir_list: tuple[str, ...] = (
-        ".git",
-        ".venv",
-        "__pycache__",
-        ".pytest_cache",
+        ".git/",  # Note that this is hard excluded anyway. Just being clear
+        ".venv/",
+        "__pycache__/",
+        ".pytest_cache/",
     )
     important_files: tuple[str, ...] = ()
     # later: include_globs, exclude_globs, respect_gitignore, verbosity, etc.
@@ -54,21 +54,16 @@ def discover_all_files(ctx: SelectionContext) -> list[Path]:
         dpath = Path(dirpath)
 
         if not ctx.follow_symlink_dirs:
-            # prune symlink directories in-place
             kept: list[str] = []
             for name in dirnames:
                 p = dpath / name
-                if p.is_symlink() and ctx.include_symlink_files:
-                    if not is_inside_root(root, p):
-                        continue
                 if p.is_symlink():
                     target: str | None = None
                     try:
                         target = str(p.resolve())
                     except Exception:
                         target = None
-                    if ctx.skipped_symlink_dirs is not None:
-                        ctx.skipped_symlink_dirs.append((p, target))
+                    ctx.skipped_symlink_dirs.append((p, target))
                     continue
                 kept.append(name)
             dirnames[:] = kept
@@ -83,7 +78,7 @@ def discover_all_files(ctx: SelectionContext) -> list[Path]:
             if p.is_file():
                 files.append(p)
 
-    return files
+    return sorted(files)
 
 
 def is_inside_root(root: Path, p: Path) -> bool:
@@ -237,20 +232,38 @@ def load_config(project_root: Path, filename: str = "context-export.toml") -> Co
     data = tomllib.loads(cfg_path.read_text(encoding="utf-8"))
 
     section = data.get("context_export", {})
-    exclude__from_dir_list = tuple(
+    exclude_from_dir_list = tuple(
         section.get("exclude_from_dir_list", Config.exclude_from_dir_list)
     )
     important_files = tuple(section.get("important_files", []))
 
     return Config(
-        exclude_from_dir_list=exclude__from_dir_list, important_files=important_files
+        exclude_from_dir_list=exclude_from_dir_list, important_files=important_files
     )
+
+
+def load_root_gitignore_patterns(root: Path) -> tuple[str, ...]:
+    gitignore = root / ".gitignore"
+    if not gitignore.exists() or not gitignore.is_file():
+        return ()
+    try:
+        lines = gitignore.read_text(encoding="utf-8").splitlines()
+    except Exception:
+        return ()
+    return tuple(lines)
 
 
 def run(project_root: str | None = None) -> str:
     root = Path(project_root or ".").resolve()
     cfg = load_config(root)
-    ctx = SelectionContext(root=root, config=cfg)
+    gitignore_patterns = load_root_gitignore_patterns(root)
+
+    ctx = SelectionContext(
+        root=root,
+        config=cfg,
+        respect_gitignore=bool(gitignore_patterns),
+        gitignore_patterns=gitignore_patterns,
+    )
 
     lines: list[str] = []
     lines.append("=== PROJECT ROOT ===")
