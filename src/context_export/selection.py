@@ -25,53 +25,78 @@ class SelectionContext:
 def discover_all_files(ctx: SelectionContext) -> list[Path]:
     """
     Discover all files under the project root.
+    Faster discovery using os.scandir.
 
     Policy:
     - Never descend into symlinked directories unless follow_symlink_dirs=True.
-    - Optionally include symlinked files (handled here), but keep traversal safe.
+    - Optionally include symlinked files (include_symlink_files=True).
+    - Record skipped symlink dirs in ctx.skipped_symlink_dirs.
     """
-    root = ctx.root
-
-    files: list[Path] = []
-
-    # Use rglob but guard against symlink dirs by pruning.
-    # pathlib doesn't give an easy prune hook, so we use os.walk.
     import os
 
-    for dirpath, dirnames, filenames in os.walk(
-        root, followlinks=ctx.follow_symlink_dirs
-    ):
-        dpath = Path(dirpath)
+    root = ctx.root
+    files: list[Path] = []
 
-        if not ctx.follow_symlink_dirs:
-            kept: list[str] = []
-            for name in dirnames:
-                p = dpath / name
-                if p.is_symlink():
-                    target: str | None = None
+    root_resolved = root.resolve()
+
+    def is_inside_root_resolved(p: Path) -> bool:
+        try:
+            return p.resolve().is_relative_to(root_resolved)
+        except Exception:
+            return False
+
+    def walk_dir(d: Path) -> None:
+        try:
+            with os.scandir(d) as it:
+                for entry in it:
+                    # Skip broken entries gracefully
                     try:
-                        target = str(p.resolve())
+                        name = entry.name
                     except Exception:
-                        target = None
-                    ctx.skipped_symlink_dirs.append((p, target))
-                    continue
-                kept.append(name)
-            dirnames[:] = kept
+                        continue
 
-        for name in filenames:
-            p = dpath / name
+                    p = d / name
 
-            if p.is_symlink():
-                if not ctx.include_symlink_files:
-                    continue
-                if not is_inside_root(root, p):
-                    # optional: record skipped symlink files later if you want
-                    continue
+                    # Directory handling
+                    if entry.is_dir(follow_symlinks=False):
+                        if entry.is_symlink():
+                            if not ctx.follow_symlink_dirs:
+                                target: str | None
+                                try:
+                                    target = str(p.resolve())
+                                except Exception:
+                                    target = None
+                                ctx.skipped_symlink_dirs.append((p, target))
+                                continue
+                            # follow_symlink_dirs=True: descend
+                            walk_dir(p)
+                        else:
+                            walk_dir(p)
+                        continue
 
-            if p.is_file():
-                files.append(p)
+                    # File handling
+                    if entry.is_file(follow_symlinks=False):
+                        if entry.is_symlink():
+                            if not ctx.include_symlink_files:
+                                continue
+                            # If it resolves outside root, skip
+                            if not is_inside_root_resolved(p):
+                                continue
 
-    return sorted(files)
+                        files.append(p)
+                        continue
+
+                    # For other types (fifo, socket, etc.), ignore
+        except PermissionError:
+            # optional: you could record this later if you want
+            return
+        except FileNotFoundError:
+            return
+
+    walk_dir(root)
+
+    # Keep the behavior you had: deterministic order from discovery.
+    return sorted(files, key=lambda p: p.relative_to(root).as_posix())
 
 
 def build_exclude_matcher(ctx: SelectionContext) -> IgnoreMatcher:
