@@ -139,3 +139,61 @@ def load_config(project_root: Path, filename: str = "context-export.toml") -> Co
         important_files=important_files,
         respect_gitignore=respect_gitignore,
     )
+
+
+def sample_config_text() -> str:
+    """
+    Return a starter config users can customize.
+    Keep it small, safe, and broadly useful.
+    """
+    return """\
+# context-export.toml
+#
+# Patterns use .gitignore-style matching (gitwildmatch semantics).
+
+[context_export]
+# Exclusions apply to the FILE LIST (directory listing).
+# Important files override these exclusions (except .git, which is always excluded).
+exclude_from_dir_list = [
+  ".git/",
+  ".venv/",
+  "__pycache__/",
+  "dist/",
+  "build/",
+  "node_modules/",
+]
+
+# Files whose contents will always be included under "IMPORTANT FILE CONTENTS".
+# Globs are allowed.
+important_files = [
+  "README.md",
+  "context-export.toml",
+  "src/**/*.py",
+  "tests/**/*.py",
+]
+
+# If true, also apply patterns from the project's root .gitignore to the FILE LIST.
+respect_gitignore = true
+"""
+
+
+def write_sample_config(
+    project_root: Path,
+    filename: str = "context-export.toml",
+    *,
+    overwrite: bool = False,
+) -> Path:
+    """
+    Write a sample config into project_root. Returns the path written.
+
+    By default, will not overwrite an existing file.
+    """
+    project_root = project_root.resolve()
+    out_path = (project_root / filename).resolve()
+
+    if out_path.exists() and not overwrite:
+        raise FileExistsError(f"{out_path} already exists")
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(sample_config_text(), encoding="utf-8", newline="\n")
+    return out_path

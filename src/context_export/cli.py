@@ -9,6 +9,7 @@ import tempfile
 from pathlib import Path
 
 from .core import run
+from .config import write_sample_config
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -28,6 +29,11 @@ def build_parser() -> argparse.ArgumentParser:
             "Write output to this file instead of stdout. "
             "Uses an atomic replace so you don't end up with a half-written file if the program fails."
         ),
+    )
+    p.add_argument(
+        "--make-config",
+        action="store_true",
+        help="Create a starter context-export.toml in the project root (will not overwrite).",
     )
     try:
         import argcomplete  # type: ignore
@@ -81,12 +87,26 @@ def write_text_atomic(out_path: Path, text: str) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+
+    if args.make_config:
+        root = Path(args.project_root).resolve()
+        try:
+            path = write_sample_config(root)
+        except FileExistsError as e:
+            print(str(e), file=sys.stderr)
+            return 2
+        except Exception as e:
+            print(f"Failed to write sample config: {e}", file=sys.stderr)
+            return 1
+
+        print(path.as_posix())
+        return 0
+
     text = run(project_root=args.project_root)
 
     if args.out:
         write_text_atomic(Path(args.out), text)
     else:
-        # Keep stdout clean for piping: `context-export | less` or `context-export > out.txt`
         print(text)
 
     return 0
