@@ -71,9 +71,12 @@ def discover_all_files(ctx: SelectionContext) -> list[Path]:
         for name in filenames:
             p = dpath / name
 
-            # Optionally ignore symlink files
-            if p.is_symlink() and not ctx.include_symlink_files:
-                continue
+            if p.is_symlink():
+                if not ctx.include_symlink_files:
+                    continue
+                if not is_inside_root(root, p):
+                    # optional: record skipped symlink files later if you want
+                    continue
 
             if p.is_file():
                 files.append(p)
