@@ -49,7 +49,7 @@ def iter_project_files(
     return sorted(files)
 
 
-def resolve_important_files(
+def resolve_important_file_paths(
     project_root: Path, important_files: tuple[str, ...]
 ) -> list[Path]:
     resolved: list[Path] = []
@@ -73,17 +73,19 @@ def run(project_root: str | None = None) -> str:
     for path in iter_project_files(root, exclude_dirs=cfg.exclude_dirs):
         lines.append(str(path.relative_to(root)))
 
+    important_file_paths = resolve_important_file_paths(root, cfg.important_files)
+
     lines.append("")
     lines.append("=== IMPORTANT FILES (FROM CONFIG) ===")
     lines.append("")
-    for path in resolve_important_files(root, cfg.important_files):
+    for path in important_file_paths:
         lines.append(str(path.relative_to(root)))
 
     lines.append("")
     lines.append("=== IMPORTANT FILE CONTENTS ===")
     lines.append("")
 
-    for path in resolve_important_files(root, cfg.important_files):
+    for path in resolve_important_file_paths(root, cfg.important_files):
         rel = path.relative_to(root)
 
         lines.append(f"--- {rel} ---")
