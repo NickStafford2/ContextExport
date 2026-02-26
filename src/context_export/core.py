@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable
 import tomllib
@@ -26,17 +26,72 @@ class SelectionContext:
     respect_gitignore: bool = False
     gitignore_patterns: tuple[str, ...] = ()
 
+    # symlink policy
+    follow_symlink_dirs: bool = False
+    include_symlink_files: bool = True
+    skipped_symlink_dirs: list[tuple[Path, str | None]] = field(default_factory=list)
+
 
 def discover_all_files(ctx: SelectionContext) -> list[Path]:
     """
-    Discover all files under the project root (no filtering besides is_file()).
-    Returns absolute Paths.
+    Discover all files under the project root.
+
+    Policy:
+    - Never descend into symlinked directories unless follow_symlink_dirs=True.
+    - Optionally include symlinked files (handled here), but keep traversal safe.
     """
+    root = ctx.root
+
     files: list[Path] = []
-    for p in ctx.root.rglob("*"):
-        if p.is_file():
-            files.append(p)
+
+    # Use rglob but guard against symlink dirs by pruning.
+    # pathlib doesn't give an easy prune hook, so we use os.walk.
+    import os
+
+    for dirpath, dirnames, filenames in os.walk(
+        root, followlinks=ctx.follow_symlink_dirs
+    ):
+        dpath = Path(dirpath)
+
+        if not ctx.follow_symlink_dirs:
+            # prune symlink directories in-place
+            kept: list[str] = []
+            for name in dirnames:
+                p = dpath / name
+                if p.is_symlink() and ctx.include_symlink_files:
+                    if not is_inside_root(root, p):
+                        continue
+                if p.is_symlink():
+                    target: str | None = None
+                    try:
+                        target = str(p.resolve())
+                    except Exception:
+                        target = None
+                    if ctx.skipped_symlink_dirs is not None:
+                        ctx.skipped_symlink_dirs.append((p, target))
+                    continue
+                kept.append(name)
+            dirnames[:] = kept
+
+        for name in filenames:
+            p = dpath / name
+
+            # Optionally ignore symlink files
+            if p.is_symlink() and not ctx.include_symlink_files:
+                continue
+
+            if p.is_file():
+                files.append(p)
+
     return files
+
+
+def is_inside_root(root: Path, p: Path) -> bool:
+    root_resolved = root.resolve()
+    try:
+        return p.resolve().is_relative_to(root_resolved)
+    except Exception:
+        return False
 
 
 def apply_include_exclude_patterns(
@@ -220,6 +275,17 @@ def run(project_root: str | None = None) -> str:
     selected_files = select_files(ctx)
     for path in selected_files:
         lines.append(str(path.relative_to(root)))
+
+    if ctx.skipped_symlink_dirs:
+        lines.append("")
+        lines.append("=== SKIPPED SYMLINK DIRECTORIES ===")
+        lines.append("")
+        for p, target in ctx.skipped_symlink_dirs:
+            rel = p.relative_to(root)
+            if target:
+                lines.append(f"{rel} -> {target}")
+            else:
+                lines.append(f"{rel} -> [unresolved]")
 
     important_file_paths = resolve_important_files(ctx)
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from context_export.core import (
@@ -193,3 +194,32 @@ def test_git_is_always_excluded_even_if_marked_important(tmp_path: Path):
     rel = [str(p.relative_to(tmp_path)) for p in selected]
 
     assert ".git/config" not in rel
+
+
+def test_symlink_dir_is_not_traversed_and_is_reported(tmp_path: Path):
+    # real dir with a file
+    real = tmp_path / "real"
+    _write(real / "inside.txt", "x")
+
+    # symlinked dir
+    link = tmp_path / "linkdir"
+    os.symlink(real, link)
+
+    cfg = Config(exclude_from_dir_list=(), important_files=())
+    ctx = SelectionContext(root=tmp_path, config=cfg)
+    ctx.skipped_symlink_dirs = []
+    ctx.follow_symlink_dirs = False
+    ctx.include_symlink_files = True
+
+    files = discover_all_files(ctx)
+    rel = sorted(str(p.relative_to(tmp_path)) for p in files)
+
+    # should include real/inside.txt
+    assert "real/inside.txt" in rel
+
+    # should NOT traverse linkdir/inside.txt
+    assert "linkdir/inside.txt" not in rel
+
+    # should record the skipped dir
+    skipped = [str(p.relative_to(tmp_path)) for p, _ in ctx.skipped_symlink_dirs]
+    assert "linkdir" in skipped
