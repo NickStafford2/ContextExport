@@ -4,8 +4,6 @@ Context Export is a lightweight CLI tool for exporting structured project contex
 
 It gathers important files, configuration, and relevant source code into a clean, deterministic output format that can be safely shared with AI tools for code review, refactoring assistance, or architectural analysis.
 
-This project does not yet ignore files from .gitignore. this is in development. 
-
 ## Why
 
 Modern LLM workflows often require pasting large portions of a project into a prompt. Manually selecting files is error-prone and inconsistent.
