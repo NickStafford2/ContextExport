@@ -1,23 +1,66 @@
 # Context Export
 
-Add something like this to the path.
+Context Export is a lightweight CLI tool for exporting structured project context into a single text file optimized for Large Language Models (LLMs).
+
+It gathers important files, configuration, and relevant source code into a clean, deterministic output format that can be safely shared with AI tools for code review, refactoring assistance, or architectural analysis.
+
+## Why
+
+Modern LLM workflows often require pasting large portions of a project into a prompt. Manually selecting files is error-prone and inconsistent.
+
+Context Export provides:
+
+* Deterministic, repeatable project snapshots
+* Configurable “important files” selection
+* Clean, structured output designed for LLM consumption
+* Atomic file writes for safety
+* Zero external dependencies
+
+## Installation
+
+Using Poetry:
+
+```bash
+poetry install
+poetry run context-export
 ```
-export PATH="$HOME/context-export:$PATH"
 
+Or install as a CLI tool:
+
+```bash
+pip install .
 ```
 
-# ideas i have not thought out yet
-~/context-export/<projectName>/context_<timestamp>.txt
+## Usage
 
-A universal project context dumper for feeding LLMs.
-Creates a project snapshot with file contents and a filtered directory tree.
+Export the current project to stdout:
 
-Verbosity Levels:
-  (no flag): list paths only; dump contents of [important] files
-  -v:       dump all non-ignored files (respects .gitignore + [notImportant])
-  -vv:      dump all files except [notImportant]
-  -vvv:     dump everything except .git
+```bash
+context-export
+```
 
-Special rules:
-  - Files listed in [important] are ALWAYS included.
-  - .git folder is ALWAYS excluded (no matter the verbosity).
+Write to a file:
+
+```bash
+context-export --out context.md
+```
+
+Specify a project root:
+
+```bash
+context-export --project-root /path/to/project
+```
+
+## Configuration
+
+Create a `context-export.toml` file in the project root:
+
+```toml
+[context_export]
+exclude_dirs = [".git", ".venv", "__pycache__"]
+important_files = [
+  "README.md",
+  "pyproject.toml",
+  "src/context_export/core.py",
+]
+```
