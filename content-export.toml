@@ -7,3 +7,10 @@ exclude_dirs = [
   "dist",
   "build",
 ]
+
+important_files = [
+  "README.md",
+  "pyproject.toml",
+  "src/context_export/core.py",
+  "src/context_export/cli.py",
+]

@@ -8,6 +8,7 @@ import tomllib
 @dataclass(frozen=True)
 class Config:
     exclude_dirs: tuple[str, ...] = (".git", ".venv", "__pycache__", ".pytest_cache")
+    important_files: tuple[str, ...] = ()
     # later: include_globs, exclude_globs, respect_gitignore, verbosity, etc.
 
 
@@ -18,14 +19,16 @@ def load_config(project_root: Path, filename: str = "context-export.toml") -> Co
     """
     cfg_path = project_root / filename
     if not cfg_path.exists():
+        print("no config exists", cfg_path)
         return Config()
 
     data = tomllib.loads(cfg_path.read_text(encoding="utf-8"))
 
     section = data.get("context_export", {})
     exclude_dirs = tuple(section.get("exclude_dirs", Config.exclude_dirs))
+    important_files = tuple(section.get("important_files", []))
 
-    return Config(exclude_dirs=exclude_dirs)
+    return Config(exclude_dirs=exclude_dirs, important_files=important_files)
 
 
 def iter_project_files(
@@ -46,9 +49,22 @@ def iter_project_files(
     return sorted(files)
 
 
+def resolve_important_files(
+    project_root: Path, important_files: tuple[str, ...]
+) -> list[Path]:
+    resolved: list[Path] = []
+    for rel in important_files:
+        p = (project_root / rel).resolve()
+        if p.exists() and p.is_file():
+            resolved.append(p)
+    print(resolved.__len__())
+    return resolved
+
+
 def run(project_root: str | None = None) -> str:
     root = Path(project_root or ".").resolve()
     cfg = load_config(root)
+    print("djhka;fjk;al")
 
     lines: list[str] = []
     lines.append("=== PROJECT ROOT ===")
@@ -56,8 +72,13 @@ def run(project_root: str | None = None) -> str:
     lines.append("")
     lines.append("=== FILE LIST (RELATIVE TO PROJECT ROOT) ===")
     lines.append("")
-
     for path in iter_project_files(root, exclude_dirs=cfg.exclude_dirs):
+        lines.append(str(path.relative_to(root)))
+
+    lines.append("")
+    lines.append("=== IMPORTANT FILES (FROM CONFIG) ===")
+    lines.append("")
+    for path in resolve_important_files(root, cfg.important_files):
         lines.append(str(path.relative_to(root)))
 
     return "\n".join(lines)
