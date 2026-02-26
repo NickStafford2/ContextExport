@@ -57,9 +57,15 @@ def discover_all_files(ctx: SelectionContext) -> list[Path]:
 
                     p = d / name
 
-                    # Directory handling
-                    if entry.is_dir(follow_symlinks=False):
-                        if entry.is_symlink():
+                    # Symlink handling first (so symlinked dirs are detected)
+                    if entry.is_symlink():
+                        # Is the symlink pointing to a directory?
+                        try:
+                            is_link_dir = entry.is_dir(follow_symlinks=True)
+                        except OSError:
+                            is_link_dir = False
+
+                        if is_link_dir:
                             if not ctx.follow_symlink_dirs:
                                 target: str | None
                                 try:
@@ -68,10 +74,17 @@ def discover_all_files(ctx: SelectionContext) -> list[Path]:
                                     target = None
                                 ctx.skipped_symlink_dirs.append((p, target))
                                 continue
+
                             # follow_symlink_dirs=True: descend
                             walk_dir(p)
-                        else:
-                            walk_dir(p)
+                            continue
+
+                        # Otherwise it's a symlinked file (or something else),
+                        # which is handled by the file logic below.
+
+                    # Normal directory handling (non-symlink)
+                    if entry.is_dir(follow_symlinks=False):
+                        walk_dir(p)
                         continue
 
                     # File handling
