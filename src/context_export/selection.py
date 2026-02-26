@@ -149,7 +149,7 @@ def merge_important_files(
     return sorted(merged.values(), key=sort_key)
 
 
-def resolve_important_files(ctx: SelectionContext) -> list[Path]:
+def resolve_important_files(ctx: SelectionContext, all_files: list[Path]) -> list[Path]:
     """
     Resolve important files from config entries.
 
@@ -176,8 +176,6 @@ def resolve_important_files(ctx: SelectionContext) -> list[Path]:
     spec = pathspec.PathSpec.from_lines("gitwildmatch", patterns)
 
     # Match against all discovered files
-    all_files = discover_all_files(ctx)
-
     out: list[Path] = []
     for p in all_files:
         # must be inside root and a real file (discover_all_files already checks is_file())
@@ -211,7 +209,7 @@ def select_files_and_important(ctx: SelectionContext) -> tuple[list[Path], list[
     # Unified ignore semantics (gitignore-style patterns)
     paths = filter_ignored_files(ctx, paths)
 
-    important = resolve_important_files(ctx)
+    important = resolve_important_files(ctx, paths)
     paths = merge_important_files(ctx, paths, important)
 
     return paths, important
