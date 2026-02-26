@@ -1,34 +1,63 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
+import tomllib
+
+
+@dataclass(frozen=True)
+class Config:
+    exclude_dirs: tuple[str, ...] = (".git", ".venv", "__pycache__", ".pytest_cache")
+    # later: include_globs, exclude_globs, respect_gitignore, verbosity, etc.
+
+
+def load_config(project_root: Path, filename: str = "context-export.toml") -> Config:
+    """
+    Load config from a TOML file in the project root.
+    If it doesn't exist, return defaults.
+    """
+    cfg_path = project_root / filename
+    if not cfg_path.exists():
+        return Config()
+
+    data = tomllib.loads(cfg_path.read_text(encoding="utf-8"))
+
+    section = data.get("context_export", {})
+    exclude_dirs = tuple(section.get("exclude_dirs", Config.exclude_dirs))
+
+    return Config(exclude_dirs=exclude_dirs)
+
+
+def iter_project_files(
+    project_root: Path, *, exclude_dirs: tuple[str, ...]
+) -> list[Path]:
+    """
+    Return a sorted list of files under project_root, excluding any paths that
+    pass through excluded directories.
+    """
+    files: list[Path] = []
+    for path in project_root.rglob("*"):
+        if not path.is_file():
+            continue
+        if any(excluded in path.parts for excluded in exclude_dirs):
+            continue
+        files.append(path)
+
+    return sorted(files)
 
 
 def run(project_root: str | None = None) -> str:
-    """
-    Walk the project root and list all files.
-    Returns a formatted string.
-    """
     root = Path(project_root or ".").resolve()
+    cfg = load_config(root)
 
     lines: list[str] = []
-
     lines.append("=== PROJECT ROOT ===")
     lines.append(str(root))
     lines.append("")
     lines.append("=== FILE LIST (RELATIVE TO PROJECT ROOT) ===")
     lines.append("")
 
-    for path in sorted(root.rglob("*")):
-        if not path.is_file():
-            continue
-
-        # Skip common unwanted directories
-        if ".git" in path.parts:
-            continue
-        if ".venv" in path.parts:
-            continue
-
-        rel = path.relative_to(root)
-        lines.append(str(rel))
+    for path in iter_project_files(root, exclude_dirs=cfg.exclude_dirs):
+        lines.append(str(path.relative_to(root)))
 
     return "\n".join(lines)
