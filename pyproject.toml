@@ -8,7 +8,7 @@ version = "0.0.1"
 description = "Export important project context to a single output for LLMs."
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = ["pathspec (>=1.0.4,<2.0.0)"]
 
 [project.scripts]
 context-export = "context_export.cli:main"
