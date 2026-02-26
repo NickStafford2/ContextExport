@@ -94,17 +94,6 @@ def is_inside_root(root: Path, p: Path) -> bool:
         return False
 
 
-def apply_include_exclude_patterns(
-    ctx: SelectionContext,
-    paths: Iterable[Path],
-) -> list[Path]:
-    """
-    Placeholder for future include/exclude glob logic.
-    For now it is a no-op so the pipeline structure is in place.
-    """
-    return list(paths)
-
-
 def build_exclude_matcher(ctx: SelectionContext) -> IgnoreMatcher:
     """
     Build the unified ignore matcher for directory listing exclusions.
@@ -227,8 +216,6 @@ def select_files(ctx: SelectionContext) -> list[Path]:
 
     # Unified ignore semantics (gitignore-style patterns)
     paths = filter_ignored_files(ctx, paths)
-
-    paths = apply_include_exclude_patterns(ctx, paths)
 
     important = resolve_important_files(ctx)
     paths = merge_important_files(ctx, paths, important)
