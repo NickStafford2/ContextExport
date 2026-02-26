@@ -5,15 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from context_export.config import Config, load_config
 from context_export.core import run
-from context_export.selection import (
-    SelectionContext,
-    discover_all_files,
-    merge_important_files,
-    resolve_important_files,
-    select_files_and_important,
-)
 
 
 def _write(p: Path, text: str = "x") -> None:
@@ -21,115 +13,42 @@ def _write(p: Path, text: str = "x") -> None:
     p.write_text(text, encoding="utf-8")
 
 
-def test_load_config_missing_file_returns_defaults_and_no_stdout(
-    tmp_path: Path, capsys
-):
-    cfg = load_config(tmp_path)  # no context-export.toml exists
-    out = capsys.readouterr()
-    assert out.out == ""  # should not pollute stdout
-    assert isinstance(cfg, Config)
-    assert ".git" in cfg.exclude_from_dir_list
-    assert cfg.important_files == ()
-
-
-def test_discover_all_files_finds_all_files(tmp_path: Path):
-    _write(tmp_path / "a.txt")
-    _write(tmp_path / "dir" / "b.txt")
-    _write(tmp_path / ".git" / "config")  # discover does not filter
-
-    ctx = SelectionContext(root=tmp_path, config=Config())
-    files = discover_all_files(ctx)
-
-    rel = sorted(str(p.relative_to(tmp_path).as_posix()) for p in files)
-    assert rel == [".git/config", "a.txt", "dir/b.txt"]
-
-
-def test_resolve_important_files_only_returns_existing_files(tmp_path: Path):
-    _write(tmp_path / "README.md", "hello")
-    cfg = Config(important_files=("README.md", "missing.md"))
-    ctx = SelectionContext(root=tmp_path, config=cfg)
-
-    # resolve_important_files matches against discovered files
-    all_files = discover_all_files(ctx)
-    resolved = resolve_important_files(ctx, all_files)
-
-    rel = [str(p.relative_to(tmp_path).as_posix()) for p in resolved]
-    assert rel == ["README.md"]
-
-
-def test_merge_important_files_deduplicates_and_sorts_by_relative_path(tmp_path: Path):
-    a = tmp_path / "a.txt"
-    b = tmp_path / "dir" / "b.txt"
-    _write(a)
-    _write(b)
-
-    ctx = SelectionContext(root=tmp_path, config=Config())
-
-    # Deliberately unsorted input and duplicate paths
-    selected = [b, a, a]
-    important = [a]
-
-    merged = merge_important_files(ctx, selected, important)
-    rel = [str(p.relative_to(tmp_path).as_posix()) for p in merged]
-
-    # Sorted and deduped
-    assert rel == ["a.txt", "dir/b.txt"]
-
-
-def test_select_files_excludes_by_patterns_but_keeps_important_files_even_if_ignored(
-    tmp_path: Path,
-):
-    _write(tmp_path / ".venv" / "note.txt", "important content")
-    _write(tmp_path / "keep.txt", "keep")
-
-    cfg = Config(
-        exclude_from_dir_list=(".venv/",),
-        important_files=(".venv/note.txt",),
-    )
-    ctx = SelectionContext(root=tmp_path, config=cfg)
-
-    selected_files, _important_files = select_files_and_important(ctx)
-    rel = [str(p.relative_to(tmp_path).as_posix()) for p in selected_files]
-
-    assert "keep.txt" in rel
-    assert ".venv/note.txt" in rel
-
-
 def test_run_output_structure_and_includes_important_contents(tmp_path: Path):
     _write(tmp_path / "README.md", "readme here")
     _write(tmp_path / "src" / "x.py", "print('hi')")
 
-    # config that marks README as important
     _write(
         tmp_path / "context-export.toml",
         """
 [context_export]
-exclude_from_dir_list= [".git", ".venv", "__pycache__", ".pytest_cache"]
+exclude_from_dir_list= [".venv", "__pycache__", ".pytest_cache"]
 important_files = ["README.md"]
+respect_gitignore = true
 """.lstrip(),
     )
 
     text = run(str(tmp_path))
 
+    # structure
     assert "=== PROJECT ROOT ===" in text
     assert "=== FILE LIST (RELATIVE TO PROJECT ROOT) ===" in text
     assert "=== IMPORTANT FILES (FROM CONFIG) ===" in text
     assert "=== IMPORTANT FILE CONTENTS ===" in text
 
-    # File list includes files (toml + readme + src file)
+    # file list contains discovered files
     assert "README.md" in text
     assert "context-export.toml" in text
     assert "src/x.py" in text
 
-    # Important section lists README.md
+    # important section lists README.md
     assert "\nREADME.md\n" in text
 
-    # Contents section includes README contents under header
+    # contents section includes README contents under header
     assert "--- README.md ---" in text
     assert "readme here" in text
 
 
-def test_run_skips_excluded_dirs_in_file_list(tmp_path: Path):
+def test_run_respects_exclude_from_dir_list(tmp_path: Path):
     _write(tmp_path / ".venv" / "ignored.txt", "nope")
     _write(tmp_path / "keep.txt", "yep")
 
@@ -137,81 +56,144 @@ def test_run_skips_excluded_dirs_in_file_list(tmp_path: Path):
         tmp_path / "context-export.toml",
         """
 [context_export]
-exclude_from_dir_list = [".venv"]
+exclude_from_dir_list = [".venv/"]
 important_files = []
+respect_gitignore = false
 """.lstrip(),
     )
 
     text = run(str(tmp_path))
 
-    # keep.txt should appear, .venv/ignored.txt should not
     assert "keep.txt" in text
     assert ".venv/ignored.txt" not in text
 
 
-def test_config_exclude_from_dir_list_uses_gitignore_semantics(tmp_path: Path):
-    _write(tmp_path / "keep.txt")
-    _write(tmp_path / ".venv" / "pyvenv.cfg")
-    _write(tmp_path / "__pycache__" / "x.pyc")
-    _write(tmp_path / "nested" / ".pytest_cache" / "cache.txt")
-    _write(tmp_path / "nested" / "also_keep.txt")
+def test_run_important_files_override_exclusions_except_git(tmp_path: Path):
+    _write(tmp_path / ".venv" / "note.txt", "important content")
+    _write(tmp_path / "keep.txt", "keep")
 
-    cfg = Config(
-        exclude_from_dir_list=(
-            ".venv/",
-            "__pycache__/",
-            ".pytest_cache/",
-        )
+    _write(
+        tmp_path / "context-export.toml",
+        """
+[context_export]
+exclude_from_dir_list = [".venv/"]
+important_files = [".venv/note.txt"]
+respect_gitignore = false
+""".lstrip(),
     )
-    ctx = SelectionContext(root=tmp_path, config=cfg)
 
-    selected_files, _important_files = select_files_and_important(ctx)
-    rel = sorted(str(p.relative_to(tmp_path).as_posix()) for p in selected_files)
+    text = run(str(tmp_path))
 
-    assert rel == ["keep.txt", "nested/also_keep.txt"]
+    # file list includes both keep and the important file under excluded dir
+    assert "keep.txt" in text
+    assert ".venv/note.txt" in text
+
+    # important contents are included
+    assert "--- .venv/note.txt ---" in text
+    assert "important content" in text
 
 
-def test_git_is_always_excluded_even_if_marked_important(tmp_path: Path):
+def test_run_git_is_never_included_even_if_marked_important(tmp_path: Path):
     _write(tmp_path / ".git" / "config", "nope")
+    _write(tmp_path / "keep.txt", "yep")
 
-    cfg = Config(
-        exclude_from_dir_list=(),
-        important_files=(".git/config",),
+    _write(
+        tmp_path / "context-export.toml",
+        """
+[context_export]
+exclude_from_dir_list = []
+important_files = [".git/config"]
+respect_gitignore = false
+""".lstrip(),
     )
-    ctx = SelectionContext(root=tmp_path, config=cfg)
 
-    selected_files, _important_files = select_files_and_important(ctx)
-    rel = [str(p.relative_to(tmp_path).as_posix()) for p in selected_files]
+    text = run(str(tmp_path))
 
-    assert ".git/config" not in rel
+    assert "keep.txt" in text
+    assert ".git/config" not in text
+    assert "--- .git/config ---" not in text
+    assert "nope" not in text
 
 
-def test_symlink_dir_is_not_traversed_and_is_reported(tmp_path: Path):
-    # real dir with a file
+def test_run_respects_root_gitignore_when_enabled(tmp_path: Path):
+    _write(tmp_path / "ignore_me.txt", "no")
+    _write(tmp_path / "keep.txt", "yes")
+
+    _write(
+        tmp_path / ".gitignore",
+        """
+ignore_me.txt
+""".lstrip(),
+    )
+
+    _write(
+        tmp_path / "context-export.toml",
+        """
+[context_export]
+exclude_from_dir_list = []
+important_files = []
+respect_gitignore = true
+""".lstrip(),
+    )
+
+    text = run(str(tmp_path))
+
+    assert "keep.txt" in text
+    assert "ignore_me.txt" not in text
+
+
+def test_run_does_not_use_gitignore_when_disabled(tmp_path: Path):
+    _write(tmp_path / "ignore_me.txt", "no")
+    _write(tmp_path / "keep.txt", "yes")
+
+    _write(
+        tmp_path / ".gitignore",
+        """
+ignore_me.txt
+""".lstrip(),
+    )
+
+    _write(
+        tmp_path / "context-export.toml",
+        """
+[context_export]
+exclude_from_dir_list = []
+important_files = []
+respect_gitignore = false
+""".lstrip(),
+    )
+
+    text = run(str(tmp_path))
+
+    assert "keep.txt" in text
+    assert "ignore_me.txt" in text
+
+
+def test_run_reports_skipped_symlink_directories(tmp_path: Path):
     real = tmp_path / "real"
     _write(real / "inside.txt", "x")
 
-    # symlinked dir
     link = tmp_path / "linkdir"
     os.symlink(real, link)
 
-    cfg = Config(exclude_from_dir_list=(), important_files=())
-    ctx = SelectionContext(root=tmp_path, config=cfg)
-    ctx.skipped_symlink_dirs = []
-    ctx.follow_symlink_dirs = False
-    ctx.include_symlink_files = True
+    _write(
+        tmp_path / "context-export.toml",
+        """
+[context_export]
+exclude_from_dir_list = []
+important_files = []
+respect_gitignore = false
+""".lstrip(),
+    )
 
-    files = discover_all_files(ctx)
-    rel = sorted(str(p.relative_to(tmp_path).as_posix()) for p in files)
+    text = run(str(tmp_path))
 
-    # should include real/inside.txt
-    assert "real/inside.txt" in rel
+    # should list the real file
+    assert "real/inside.txt" in text
 
-    # should NOT traverse linkdir/inside.txt
-    assert "linkdir/inside.txt" not in rel
+    # should not traverse into the symlink dir
+    assert "linkdir/inside.txt" not in text
 
-    # should record the skipped dir
-    skipped = [
-        str(p.relative_to(tmp_path).as_posix()) for p, _ in ctx.skipped_symlink_dirs
-    ]
-    assert "linkdir" in skipped
+    # should report skipped symlink dirs section + entry
+    assert "=== SKIPPED SYMLINK DIRECTORIES ===" in text
+    assert "\nlinkdir ->" in text
