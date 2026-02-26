@@ -6,6 +6,8 @@ from typing import Iterable
 from .ignore import IgnoreMatcher, to_rel_posix
 from .config import Config
 
+import pathspec
+
 
 @dataclass(slots=True)
 class SelectionContext:
@@ -149,40 +151,54 @@ def merge_important_files(
 
 def resolve_important_files(ctx: SelectionContext) -> list[Path]:
     """
-    Resolve important files from config to absolute Paths (only existing files).
+    Resolve important files from config entries.
 
-    Rules:
-    - Must exist, be a regular file, and be inside project root.
-    - .git is always excluded (cannot be forced in).
+    Supports gitignore-style patterns (gitwildmatch). Returns existing regular files
+    inside the project root, excluding anything inside .git (hard rule).
     """
     root_resolved = ctx.root.resolve()
 
-    resolved: list[Path] = []
-    for rel in ctx.config.important_files:
-        # Normalize the configured path to a posix-ish form for checks
-        rel_str = str(rel).replace("\\", "/").lstrip("./")
+    # Hard rule: never allow .git content, even via patterns.
+    patterns = []
+    for pat in ctx.config.important_files:
+        pat_str = str(pat).replace("\\", "/").lstrip("./")
+        if (
+            pat_str == ".git"
+            or pat_str.startswith(".git/")
+            or pat_str.startswith(".git\\")
+        ):
+            continue
+        patterns.append(pat_str)
 
-        # Hard rule: never allow .git content
-        if rel_str == ".git" or rel_str.startswith(".git/"):
+    if not patterns:
+        return []
+
+    spec = pathspec.PathSpec.from_lines("gitwildmatch", patterns)
+
+    # Match against all discovered files
+    all_files = discover_all_files(ctx)
+
+    out: list[Path] = []
+    for p in all_files:
+        # must be inside root and a real file (discover_all_files already checks is_file())
+        try:
+            if not p.resolve().is_relative_to(root_resolved):
+                continue
+        except Exception:
             continue
 
-        p = (ctx.root / rel).resolve()
+        rel_posix = to_rel_posix(ctx.root, p)
 
-        # Must be inside root (prevents ../ escapes and symlink escapes)
-        try:
-            if not p.is_relative_to(root_resolved):
-                continue
-        except AttributeError:
-            # Shouldn't happen on 3.12+, but keep safe fallback
-            try:
-                p.relative_to(root_resolved)
-            except Exception:
-                continue
+        # hard rule again (defense-in-depth)
+        if rel_posix == ".git" or rel_posix.startswith(".git/"):
+            continue
 
-        if p.exists() and p.is_file():
-            resolved.append(p)
+        if spec.match_file(rel_posix):
+            out.append(p)
 
-    return resolved
+    # Deterministic order
+    out.sort(key=lambda p: p.relative_to(ctx.root).as_posix())
+    return out
 
 
 def select_files_and_important(ctx: SelectionContext) -> tuple[list[Path], list[Path]]:
