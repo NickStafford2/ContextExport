@@ -10,8 +10,10 @@ exclude_from_dir_list = [
 
 important_files = [
   "README.md",
+  "docs/config_rules.md",
+  "context-export.toml",
   "pyproject.toml",
   "src/context_export/core.py",
   "src/context_export/cli.py",
-  "tests/test_core.py",
+  # "tests/test_core.py",
 ]
