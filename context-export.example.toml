@@ -13,4 +13,5 @@ important_files = [
   "pyproject.toml",
   "src/context_export/core.py",
   "src/context_export/cli.py",
+  "tests/test_core.py",
 ]
