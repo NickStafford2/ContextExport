@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
 import tomllib
+from .ignore import IgnoreMatcher, to_rel_posix
 
 
 @dataclass(frozen=True)
@@ -23,6 +24,7 @@ class SelectionContext:
     root: Path
     config: Config
     respect_gitignore: bool = False
+    gitignore_patterns: tuple[str, ...] = ()
 
 
 def discover_all_files(ctx: SelectionContext) -> list[Path]:
@@ -64,13 +66,19 @@ def apply_include_exclude_patterns(
 
 
 def filter_gitignored_files(ctx: SelectionContext, paths: Iterable[Path]) -> list[Path]:
-    """
-    Placeholder for future gitignore awareness.
+    """ """
+    if not ctx.gitignore_patterns:
+        return list(paths)
 
-    Intentionally a no-op for now. Keeping this function in the pipeline makes it
-    easy to drop in git-aware discovery/filtering later without rewriting run().
-    """
-    return list(paths)
+    matcher = IgnoreMatcher.from_patterns(ctx.gitignore_patterns)
+
+    out: list[Path] = []
+    for p in paths:
+        rel_posix = to_rel_posix(ctx.root, p)
+        if matcher.is_ignored(rel_posix):
+            continue
+        out.append(p)
+    return out
 
 
 def merge_important_files(
