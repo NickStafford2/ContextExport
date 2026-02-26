@@ -18,18 +18,20 @@ Context Export provides:
 
 ## Installation
 
-Using Poetry:
+Use `pipx` to install the CLI globally:
 
 ```bash
-poetry install
-poetry run context-export
+python3 -m pip install --user pipx
+python3 -m pipx ensurepath
+pipx install .
 ```
 
-Or install as a CLI tool:
+Now you can run:
 
 ```bash
-pip install .
+context-export
 ```
+from anywhere.
 
 ## Usage
 

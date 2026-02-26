@@ -29,6 +29,12 @@ def build_parser() -> argparse.ArgumentParser:
             "Uses an atomic replace so you don't end up with a half-written file if the program fails."
         ),
     )
+    try:
+        import argcomplete  # type: ignore
+
+        argcomplete.autocomplete(p)
+    except Exception:
+        pass
     return p
 
 
