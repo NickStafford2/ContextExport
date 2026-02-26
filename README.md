@@ -1,24 +1,28 @@
 # Context Export
 
-Context Export is a lightweight CLI tool for exporting structured project context into a single text file optimized for Large Language Models (LLMs).
+**Context Export** is a deterministic CLI tool that generates clean, structured project snapshots optimized for Large Language Models (LLMs).
 
-It gathers important files, configuration, and relevant source code into a clean, deterministic output format that can be safely shared with AI tools for code review, refactoring assistance, or architectural analysis.
+It extracts relevant source code, configuration, and selected files into a single, shareable output designed for AI-assisted review, refactoring, and architectural analysis.
+
 
 ## Why
 
-Modern LLM workflows often require pasting large portions of a project into a prompt. Manually selecting files is error-prone and inconsistent.
+LLM workflows often require pasting large portions of a codebase into prompts.
+Manual selection is inconsistent, error-prone, and difficult to reproduce.
 
 Context Export provides:
 
 * Deterministic, repeatable project snapshots
-* Configurable “important files” selection
-* Clean, structured output designed for LLM consumption
-* Atomic file writes for safety
-* Zero external dependencies
+* Gitignore-aware file selection
+* Explicit, configurable “important files”
+* Clean output structure optimized for LLM context
+* Atomic writes for safe file generation
+* Zero heavy dependencies
+
 
 ## Installation
 
-Use `pipx` to install the CLI globally:
+Install globally with `pipx` (recommended):
 
 ```bash
 python3 -m pip install --user pipx
@@ -26,16 +30,15 @@ python3 -m pipx ensurepath
 pipx install .
 ```
 
-Now you can run:
+Run from anywhere:
 
 ```bash
 context-export
 ```
-from anywhere.
 
 ## Usage
 
-Export the current project to stdout:
+Export the current project:
 
 ```bash
 context-export
@@ -53,16 +56,25 @@ Specify a project root:
 context-export --project-root /path/to/project
 ```
 
+
 ## Configuration
 
-Create a `context-export.toml` file in the project root:
+Create `context-export.toml` in your project root:
 
 ```toml
 [context_export]
-exclude_from_dir_list = [".git", ".venv", "__pycache__"]
+exclude_from_dir_list = [".venv", "__pycache__"]
 important_files = [
   "README.md",
   "pyproject.toml",
-  "src/context_export/core.py",
+  "src/**/*.py",
 ]
+
+respect_gitignore = true # default
 ```
+
+Patterns use `.gitignore`-style syntax.
+Most common cache directories and unwanted files are excluded automatically. 
+
+`.git` is always excluded.
+
