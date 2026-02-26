@@ -7,11 +7,110 @@ import tomllib
 @dataclass(frozen=True)
 class Config:
     exclude_from_dir_list: tuple[str, ...] = (
-        ".git/",  # Note that this is hard excluded anyway. Just being clear
+        # hard rule still enforced elsewhere, but keep it here for clarity
+        ".git/",
+        ".git",
+        # python
         ".venv/",
+        "venv/",
         "__pycache__/",
+        "*.pyc",
+        "*.pyo",
+        "*.pyd",
         ".pytest_cache/",
+        ".mypy_cache/",
+        ".ruff_cache/",
+        ".tox/",
+        ".nox/",
+        ".coverage",
+        "coverage/",
+        "htmlcov/",
+        ".hypothesis/",
+        ".python-version",
+        # packaging / build outputs
+        "build/",
+        "dist/",
+        "*.egg-info/",
+        ".eggs/",
+        # node / frontend
+        "node_modules/",
+        ".npm/",
+        ".pnpm-store/",
+        ".yarn/",
+        ".yarnrc",
+        ".yarnrc.yml",
+        ".pnp.*",
+        ".next/",
+        ".nuxt/",
+        ".svelte-kit/",
+        "out/",
+        ".parcel-cache/",
+        ".turbo/",
+        ".vite/",
+        ".cache/",
+        "storybook-static/",
+        # rust / go / java / dotnet (common build dirs)
+        "target/",
+        "vendor/",
+        "bin/",
+        "obj/",
+        "*.class",
+        "*.jar",
+        "*.war",
+        # mac/windows cruft
+        ".DS_Store",
+        "Thumbs.db",
+        "Desktop.ini",
+        # editors / IDEs
+        ".idea/",
+        ".vscode/",
+        "*.swp",
+        "*.swo",
+        # logs and temp
+        "*.log",
+        "*.tmp",
+        "*.temp",
+        # secrets / credentials (common filenames)
+        ".env",
+        ".env.*",
+        "*.pem",
+        "*.key",
+        "*.p12",
+        "*.pfx",
+        "id_rsa",
+        "id_ed25519",
+        "*_rsa",
+        "*_ed25519",
+        # terraform / infra state
+        ".terraform/",
+        "*.tfstate",
+        "*.tfstate.*",
+        # large data / db files (usually not useful for “context”)
+        "*.sqlite",
+        "*.sqlite3",
+        "*.db",
+        "*.mdb",
+        # archives / binaries (usually junk for LLM context)
+        "*.zip",
+        "*.tar",
+        "*.tar.gz",
+        "*.tgz",
+        "*.7z",
+        "*.rar",
+        "*.gz",
+        "*.bz2",
+        "*.xz",
+        "*.exe",
+        "*.dll",
+        "*.so",
+        "*.dylib",
+        "*.bin",
+        "*.obj",
+        "*.o",
+        "*.a",
+        "*.lib",
     )
+
     important_files: tuple[str, ...] = ()
     respect_gitignore: bool = True
 
