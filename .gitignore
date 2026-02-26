@@ -1,5 +1,6 @@
 # Location for all context files that are exported. 
 out/
+out.txt
 context-export.toml
 
 # Byte-compiled / optimized / DLL files
