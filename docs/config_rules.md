@@ -1,6 +1,10 @@
+Here is a tightened, fully consistent rewrite of `docs/config_rules.md`, simplified without losing precision:
+
+---
+
 # Configuration Rules
 
-`context-export.toml` controls how Context Export selects files.
+`context-export.toml` controls how files are selected.
 
 It defines:
 
@@ -12,46 +16,53 @@ important_files = []
 
 Both fields use `.gitignore`-style pattern syntax.
 
-# Purpose of Each Field
-## `exclude_from_dir_list`
-Defines files that should be removed from the directory list.
-If a file matches one of these patterns, it will not appear in:
+---
+
+## Fields
+
+### `exclude_from_dir_list`
+
+Removes matching files from the directory list.
 
 This setting affects only the directory list.
-It does not control which file contents are printed.
+It does not affect `important_files`.
 
-## `important_files`
-Defines files that must always be included in the directory list.
-Defines files whose content must always be printed to the console after.
+---
 
-This rule is absolute.
-No other rule can prevent an important file from being included.
+### `important_files`
 
-# Precedence
-When both settings apply to the same file:
-1. `exclude_from_dir_list` removes files from the directory list.
-2. `important_files` overrides all exclusions.
-If a file matches `important_files`, it is included regardless of any exclusion pattern.
+Files that:
 
-# What Gets Printed
-* The directory list contains all discovered files,
-  minus those excluded,
-  plus any important files.
-* The contents section contains only files that match `important_files`.
+* Always appear in the directory list.
+* Always have their contents printed.
+* Override exclusions.
 
-No other files have their contents printed.
+If a file matches both `exclude_from_dir_list` and `important_files`, it is included.
 
-# Valid Important Files
-An important file will be printed if it:
+---
+
+## What Gets Printed
+
+**Directory list**
+
+All discovered files
+minus excluded files
+plus important files.
+
+**Contents section**
+
+Only files listed in `important_files`.
+
+No other file contents are printed.
+
+---
+
+## Valid Important Files
+
+An important file is printed only if it:
+
 * Exists
 * Is a regular file
 * Is inside the project root
 
-If it cannot be read, an error placeholder is printed instead.
-
-# Design Guarantee
-`important_files` is authoritative.
-
-It guarantees deterministic inclusion of critical files, even if they would otherwise be excluded.
-
-This ensures important project context is never accidentally omitted.
+If a file cannot be read, an error placeholder is printed instead.
