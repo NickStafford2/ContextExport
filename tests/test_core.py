@@ -9,7 +9,6 @@ from context_export.core import (
     SelectionContext,
     apply_include_exclude_patterns,
     discover_all_files,
-    filter_excluded_dirs,
     load_config,
     merge_important_files,
     resolve_important_files,
@@ -44,26 +43,6 @@ def test_discover_all_files_finds_all_files(tmp_path: Path):
 
     rel = sorted(str(p.relative_to(tmp_path)) for p in files)
     assert rel == [".git/config", "a.txt", "dir/b.txt"]
-
-
-def test_filter_excluded_dirs_removes_files_in_excluded_dirs(tmp_path: Path):
-    _write(tmp_path / "keep.txt")
-    _write(tmp_path / ".git" / "config")
-    _write(tmp_path / ".venv" / "pyvenv.cfg")
-    _write(tmp_path / "__pycache__" / "x.pyc")
-    _write(tmp_path / "nested" / ".pytest_cache" / "cache.txt")
-    _write(tmp_path / "nested" / "also_keep.txt")
-
-    cfg = Config(
-        exclude_from_dir_list=(".git", ".venv", "__pycache__", ".pytest_cache")
-    )
-    ctx = SelectionContext(root=tmp_path, config=cfg)
-
-    all_files = discover_all_files(ctx)
-    filtered = filter_excluded_dirs(ctx, all_files)
-
-    rel = sorted(str(p.relative_to(tmp_path)) for p in filtered)
-    assert rel == ["keep.txt", "nested/also_keep.txt"]
 
 
 def test_apply_include_exclude_patterns_is_noop_for_now(tmp_path: Path):
@@ -106,15 +85,14 @@ def test_merge_important_files_deduplicates_and_sorts_by_relative_path(tmp_path:
     assert rel == ["a.txt", "dir/b.txt"]
 
 
-def test_select_files_excludes_dirs_but_keeps_important_files_even_if_excluded(
+def test_select_files_excludes_by_patterns_but_keeps_important_files_even_if_ignored(
     tmp_path: Path,
 ):
-    # Important file inside excluded dir
     _write(tmp_path / ".venv" / "note.txt", "important content")
     _write(tmp_path / "keep.txt", "keep")
 
     cfg = Config(
-        exclude_from_dir_list=(".venv",),
+        exclude_from_dir_list=(".venv/",),
         important_files=(".venv/note.txt",),
     )
     ctx = SelectionContext(root=tmp_path, config=cfg)
@@ -122,7 +100,6 @@ def test_select_files_excludes_dirs_but_keeps_important_files_even_if_excluded(
     selected = select_files(ctx)
     rel = [str(p.relative_to(tmp_path)) for p in selected]
 
-    # keep.txt should be present, .venv note should be forced in as important
     assert "keep.txt" in rel
     assert ".venv/note.txt" in rel
 
@@ -179,3 +156,40 @@ important_files = []
     # keep.txt should appear, .venv/ignored.txt should not
     assert "keep.txt" in text
     assert ".venv/ignored.txt" not in text
+
+
+def test_config_exclude_from_dir_list_uses_gitignore_semantics(tmp_path: Path):
+    _write(tmp_path / "keep.txt")
+    _write(tmp_path / ".venv" / "pyvenv.cfg")
+    _write(tmp_path / "__pycache__" / "x.pyc")
+    _write(tmp_path / "nested" / ".pytest_cache" / "cache.txt")
+    _write(tmp_path / "nested" / "also_keep.txt")
+
+    cfg = Config(
+        exclude_from_dir_list=(
+            ".venv/",
+            "__pycache__/",
+            ".pytest_cache/",
+        )
+    )
+    ctx = SelectionContext(root=tmp_path, config=cfg)
+
+    selected = select_files(ctx)
+    rel = sorted(str(p.relative_to(tmp_path)) for p in selected)
+
+    assert rel == ["also_keep.txt", "keep.txt"]
+
+
+def test_git_is_always_excluded_even_if_marked_important(tmp_path: Path):
+    _write(tmp_path / ".git" / "config", "nope")
+
+    cfg = Config(
+        exclude_from_dir_list=(),
+        important_files=(".git/config",),
+    )
+    ctx = SelectionContext(root=tmp_path, config=cfg)
+
+    selected = select_files(ctx)
+    rel = [str(p.relative_to(tmp_path)) for p in selected]
+
+    assert ".git/config" not in rel

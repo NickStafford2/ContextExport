@@ -39,21 +39,6 @@ def discover_all_files(ctx: SelectionContext) -> list[Path]:
     return files
 
 
-def filter_excluded_dirs(ctx: SelectionContext, paths: Iterable[Path]) -> list[Path]:
-    """
-    Filter out any file paths that pass through excluded directories.
-    Uses directory *names* (path parts), not glob patterns.
-    """
-    excluded = set(ctx.config.exclude_from_dir_list)
-    out: list[Path] = []
-    for p in paths:
-        # If any excluded directory name appears in the path parts, skip.
-        if any(part in excluded for part in p.parts):
-            continue
-        out.append(p)
-    return out
-
-
 def apply_include_exclude_patterns(
     ctx: SelectionContext,
     paths: Iterable[Path],
@@ -65,12 +50,37 @@ def apply_include_exclude_patterns(
     return list(paths)
 
 
-def filter_gitignored_files(ctx: SelectionContext, paths: Iterable[Path]) -> list[Path]:
-    """ """
-    if not ctx.gitignore_patterns:
-        return list(paths)
+def build_exclude_matcher(ctx: SelectionContext) -> IgnoreMatcher:
+    """
+    Build the unified ignore matcher for directory listing exclusions.
 
-    matcher = IgnoreMatcher.from_patterns(ctx.gitignore_patterns)
+    Semantics:
+    - Always exclude .git (hard rule).
+    - Apply config.exclude_from_dir_list as gitignore-style patterns.
+    - Optionally apply discovered gitignore patterns if respect_gitignore is enabled.
+    """
+    patterns: list[str] = []
+
+    # Hard rule: .git is always excluded (cannot be overridden by important_files)
+    patterns.append(".git/")
+    patterns.append(".git")  # for the rare case it appears as a file-like entry
+
+    # Config patterns (gitignore-style)
+    patterns.extend(ctx.config.exclude_from_dir_list)
+
+    # Optional .gitignore patterns (gitignore-style)
+    if ctx.respect_gitignore:
+        patterns.extend(ctx.gitignore_patterns)
+
+    return IgnoreMatcher.from_patterns(patterns)
+
+
+def filter_ignored_files(ctx: SelectionContext, paths: Iterable[Path]) -> list[Path]:
+    """
+    Remove files ignored by the unified matcher (config excludes + optional gitignore excludes),
+    using project-root-relative POSIX paths.
+    """
+    matcher = build_exclude_matcher(ctx)
 
     out: list[Path] = []
     for p in paths:
@@ -118,32 +128,56 @@ def merge_important_files(
 def resolve_important_files(ctx: SelectionContext) -> list[Path]:
     """
     Resolve important files from config to absolute Paths (only existing files).
+
+    Rules:
+    - Must exist, be a regular file, and be inside project root.
+    - .git is always excluded (cannot be forced in).
     """
+    root_resolved = ctx.root.resolve()
+
     resolved: list[Path] = []
     for rel in ctx.config.important_files:
+        # Normalize the configured path to a posix-ish form for checks
+        rel_str = str(rel).replace("\\", "/").lstrip("./")
+
+        # Hard rule: never allow .git content
+        if rel_str == ".git" or rel_str.startswith(".git/"):
+            continue
+
         p = (ctx.root / rel).resolve()
+
+        # Must be inside root (prevents ../ escapes and symlink escapes)
+        try:
+            if not p.is_relative_to(root_resolved):
+                continue
+        except AttributeError:
+            # Shouldn't happen on 3.12+, but keep safe fallback
+            try:
+                p.relative_to(root_resolved)
+            except Exception:
+                continue
+
         if p.exists() and p.is_file():
             resolved.append(p)
+
     return resolved
 
 
 def select_files(ctx: SelectionContext) -> list[Path]:
     """
     Main selection pipeline. Produces the final list of files that should appear
-    in the FILE LIST section (and can also be reused for other modes later).
+    in the FILE LIST section.
     """
     paths = discover_all_files(ctx)
-    paths = filter_excluded_dirs(ctx, paths)
 
-    if ctx.respect_gitignore:
-        paths = filter_gitignored_files(ctx, paths)
+    # Unified ignore semantics (gitignore-style patterns)
+    paths = filter_ignored_files(ctx, paths)
 
     paths = apply_include_exclude_patterns(ctx, paths)
 
     important = resolve_important_files(ctx)
     paths = merge_important_files(ctx, paths, important)
 
-    # merge_important_files already sorts, but keep this stable even if changed later
     return paths
 
 

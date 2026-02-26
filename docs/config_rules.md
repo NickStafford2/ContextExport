@@ -1,7 +1,3 @@
-Here is a tightened, fully consistent rewrite of `docs/config_rules.md`, simplified without losing precision:
-
----
-
 # Configuration Rules
 
 `context-export.toml` controls how files are selected.
@@ -14,7 +10,18 @@ exclude_from_dir_list = []
 important_files = []
 ```
 
-Both fields use `.gitignore`-style pattern syntax.
+Both fields use **.gitignore-style pattern syntax** (`gitwildmatch` semantics).
+
+---
+
+## Hard Rules
+
+The following rules always apply:
+
+* The `.git` directory is **always excluded**.
+* `.git` content cannot be included, even via `important_files`.
+
+This ensures repository metadata is never exported.
 
 ---
 
@@ -22,10 +29,16 @@ Both fields use `.gitignore`-style pattern syntax.
 
 ### `exclude_from_dir_list`
 
-Removes matching files from the directory list.
+Gitignore-style patterns used to remove files from the directory list.
+
+These patterns:
+
+* Apply to project-root-relative paths
+* Support globs, directory patterns (`dir/`), anchored paths (`/dist/`), and negation (`!file.txt`)
 
 This setting affects only the directory list.
-It does not affect `important_files`.
+
+It does not affect whether `important_files` are printed.
 
 ---
 
@@ -33,9 +46,9 @@ It does not affect `important_files`.
 
 Files that:
 
-* Always appear in the directory list.
-* Always have their contents printed.
-* Override exclusions.
+* Always appear in the directory list
+* Always have their contents printed
+* Override exclusions (except `.git`)
 
 If a file matches both `exclude_from_dir_list` and `important_files`, it is included.
 
@@ -43,13 +56,16 @@ If a file matches both `exclude_from_dir_list` and `important_files`, it is incl
 
 ## What Gets Printed
 
-**Directory list**
+### Directory list
 
 All discovered files
-minus excluded files
-plus important files.
+minus ignored files
+plus important files
+minus `.git`
 
-**Contents section**
+---
+
+### Contents section
 
 Only files listed in `important_files`.
 
@@ -64,5 +80,18 @@ An important file is printed only if it:
 * Exists
 * Is a regular file
 * Is inside the project root
+* Is not inside `.git`
 
 If a file cannot be read, an error placeholder is printed instead.
+
+---
+
+Why this matters
+
+This keeps your system:
+
+* Deterministic
+* Easy to reason about
+* Safe by default
+* Consistent with gitignore semantics
+* Explicit about non-overridable behavior
