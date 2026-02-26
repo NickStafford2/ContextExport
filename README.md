@@ -57,7 +57,7 @@ Create a `context-export.toml` file in the project root:
 
 ```toml
 [context_export]
-exclude_dirs = [".git", ".venv", "__pycache__"]
+exclude_from_dir_list = [".git", ".venv", "__pycache__"]
 important_files = [
   "README.md",
   "pyproject.toml",

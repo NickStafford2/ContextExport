@@ -30,7 +30,7 @@ def test_load_config_missing_file_returns_defaults_and_no_stdout(
     out = capsys.readouterr()
     assert out.out == ""  # should not pollute stdout
     assert isinstance(cfg, Config)
-    assert ".git" in cfg.exclude_dirs
+    assert ".git" in cfg.exclude_from_dir_list
     assert cfg.important_files == ()
 
 
@@ -54,7 +54,9 @@ def test_filter_excluded_dirs_removes_files_in_excluded_dirs(tmp_path: Path):
     _write(tmp_path / "nested" / ".pytest_cache" / "cache.txt")
     _write(tmp_path / "nested" / "also_keep.txt")
 
-    cfg = Config(exclude_dirs=(".git", ".venv", "__pycache__", ".pytest_cache"))
+    cfg = Config(
+        exclude_from_dir_list=(".git", ".venv", "__pycache__", ".pytest_cache")
+    )
     ctx = SelectionContext(root=tmp_path, config=cfg)
 
     all_files = discover_all_files(ctx)
@@ -112,7 +114,7 @@ def test_select_files_excludes_dirs_but_keeps_important_files_even_if_excluded(
     _write(tmp_path / "keep.txt", "keep")
 
     cfg = Config(
-        exclude_dirs=(".venv",),
+        exclude_from_dir_list=(".venv",),
         important_files=(".venv/note.txt",),
     )
     ctx = SelectionContext(root=tmp_path, config=cfg)

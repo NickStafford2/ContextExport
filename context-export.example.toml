@@ -1,5 +1,5 @@
 [context_export]
-exclude_dirs = [
+exclude_from_dir_list = [
   ".git",
   ".venv",
   "__pycache__",

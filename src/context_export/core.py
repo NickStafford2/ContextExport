@@ -8,7 +8,12 @@ import tomllib
 
 @dataclass(frozen=True)
 class Config:
-    exclude_dirs: tuple[str, ...] = (".git", ".venv", "__pycache__", ".pytest_cache")
+    exclude_from_dir_list: tuple[str, ...] = (
+        ".git",
+        ".venv",
+        "__pycache__",
+        ".pytest_cache",
+    )
     important_files: tuple[str, ...] = ()
     # later: include_globs, exclude_globs, respect_gitignore, verbosity, etc.
 
@@ -37,7 +42,7 @@ def filter_excluded_dirs(ctx: SelectionContext, paths: Iterable[Path]) -> list[P
     Filter out any file paths that pass through excluded directories.
     Uses directory *names* (path parts), not glob patterns.
     """
-    excluded = set(ctx.config.exclude_dirs)
+    excluded = set(ctx.config.exclude_from_dir_list)
     out: list[Path] = []
     for p in paths:
         # If any excluded directory name appears in the path parts, skip.
@@ -148,10 +153,10 @@ def load_config(project_root: Path, filename: str = "context-export.toml") -> Co
     data = tomllib.loads(cfg_path.read_text(encoding="utf-8"))
 
     section = data.get("context_export", {})
-    exclude_dirs = tuple(section.get("exclude_dirs", Config.exclude_dirs))
+    exclude_dirs = tuple(section.get("exclude_dirs", Config.exclude_from_dir_list))
     important_files = tuple(section.get("important_files", []))
 
-    return Config(exclude_dirs=exclude_dirs, important_files=important_files)
+    return Config(exclude_from_dir_list=exclude_dirs, important_files=important_files)
 
 
 def run(project_root: str | None = None) -> str:
