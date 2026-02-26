@@ -154,7 +154,7 @@ def load_config(project_root: Path, filename: str = "context-export.toml") -> Co
 
     section = data.get("context_export", {})
     exclude__from_dir_list = tuple(
-        section.get("exclude_dirs", Config.exclude_from_dir_list)
+        section.get("exclude_from_dir_list", Config.exclude_from_dir_list)
     )
     important_files = tuple(section.get("important_files", []))
 
