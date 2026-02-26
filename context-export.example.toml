@@ -1,11 +1,11 @@
 [context_export]
 exclude_from_dir_list = [
-  ".git",
-  ".venv",
-  "__pycache__",
-  ".pytest_cache",
-  "dist",
-  "build",
+  ".git/",
+  ".venv/",
+  "__pycache__/",
+  ".pytest_cache/",
+  "dist/",
+  "build/",
 ]
 
 important_files = [
