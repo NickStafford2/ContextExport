@@ -8,7 +8,6 @@ from pathlib import Path
 from context_export.core import (
     Config,
     SelectionContext,
-    apply_include_exclude_patterns,
     discover_all_files,
     load_config,
     merge_important_files,
@@ -44,17 +43,6 @@ def test_discover_all_files_finds_all_files(tmp_path: Path):
 
     rel = sorted(str(p.relative_to(tmp_path)) for p in files)
     assert rel == [".git/config", "a.txt", "dir/b.txt"]
-
-
-def test_apply_include_exclude_patterns_is_noop_for_now(tmp_path: Path):
-    _write(tmp_path / "a.txt")
-    _write(tmp_path / "b.txt")
-
-    ctx = SelectionContext(root=tmp_path, config=Config())
-    paths = discover_all_files(ctx)
-
-    out = apply_include_exclude_patterns(ctx, paths)
-    assert sorted(out) == sorted(paths)
 
 
 def test_resolve_important_files_only_returns_existing_files(tmp_path: Path):
