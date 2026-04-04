@@ -3,10 +3,11 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable
-from .ignore import IgnoreMatcher, to_rel_posix
-from .config import Config
 
 import pathspec
+
+from .config import Config
+from .ignore import IgnoreMatcher, to_rel_posix
 
 
 @dataclass(slots=True)
@@ -22,12 +23,23 @@ class SelectionContext:
     skipped_symlink_dirs: list[tuple[Path, str | None]] = field(default_factory=list)
 
 
+def build_completely_ignore_matcher(ctx: SelectionContext) -> IgnoreMatcher:
+    """
+    Build the strongest ignore layer.
+
+    Files/directories matching these patterns are never searched, never selected,
+    never considered for important_files, and cannot be brought back later.
+    """
+    return IgnoreMatcher.from_patterns(ctx.config.completely_ignore)
+
+
 def discover_all_files(ctx: SelectionContext) -> list[Path]:
     """
     Discover all files under the project root.
-    Faster discovery using os.scandir.
 
     Policy:
+    - Never descend into paths matched by completely_ignore.
+    - Never include files matched by completely_ignore.
     - Never descend into symlinked directories unless follow_symlink_dirs=True.
     - Optionally include symlinked files (include_symlink_files=True).
     - Record skipped symlink dirs in ctx.skipped_symlink_dirs.
@@ -38,6 +50,7 @@ def discover_all_files(ctx: SelectionContext) -> list[Path]:
     files: list[Path] = []
 
     root_resolved = root.resolve()
+    completely_ignore = build_completely_ignore_matcher(ctx)
 
     def is_inside_root_resolved(p: Path) -> bool:
         try:
@@ -45,11 +58,14 @@ def discover_all_files(ctx: SelectionContext) -> list[Path]:
         except Exception:
             return False
 
+    def is_completely_ignored(p: Path) -> bool:
+        rel_posix = to_rel_posix(root, p)
+        return completely_ignore.is_ignored(rel_posix)
+
     def walk_dir(d: Path) -> None:
         try:
             with os.scandir(d) as it:
                 for entry in it:
-                    # Skip broken entries gracefully
                     try:
                         name = entry.name
                     except Exception:
@@ -57,9 +73,15 @@ def discover_all_files(ctx: SelectionContext) -> list[Path]:
 
                     p = d / name
 
-                    # Symlink handling first (so symlinked dirs are detected)
+                    # Hard ignore first: do not search or consider these at all.
+                    try:
+                        if is_completely_ignored(p):
+                            continue
+                    except Exception:
+                        continue
+
+                    # Symlink handling first
                     if entry.is_symlink():
-                        # Is the symlink pointing to a directory?
                         try:
                             is_link_dir = entry.is_dir(follow_symlinks=True)
                         except OSError:
@@ -75,40 +97,29 @@ def discover_all_files(ctx: SelectionContext) -> list[Path]:
                                 ctx.skipped_symlink_dirs.append((p, target))
                                 continue
 
-                            # follow_symlink_dirs=True: descend
                             walk_dir(p)
                             continue
 
-                        # Otherwise it's a symlinked file (or something else),
-                        # which is handled by the file logic below.
-
-                    # Normal directory handling (non-symlink)
                     if entry.is_dir(follow_symlinks=False):
                         walk_dir(p)
                         continue
 
-                    # File handling
                     if entry.is_file(follow_symlinks=False):
                         if entry.is_symlink():
                             if not ctx.include_symlink_files:
                                 continue
-                            # If it resolves outside root, skip
                             if not is_inside_root_resolved(p):
                                 continue
 
                         files.append(p)
                         continue
 
-                    # For other types (fifo, socket, etc.), ignore
         except PermissionError:
-            # optional: you could record this later if you want
             return
         except FileNotFoundError:
             return
 
     walk_dir(root)
-
-    # Keep the behavior you had: deterministic order from discovery.
     return sorted(files, key=lambda p: p.relative_to(root).as_posix())
 
 
@@ -117,20 +128,14 @@ def build_exclude_matcher(ctx: SelectionContext) -> IgnoreMatcher:
     Build the unified ignore matcher for directory listing exclusions.
 
     Semantics:
-    - Always exclude .git (hard rule).
     - Apply config.exclude_from_dir_list as gitignore-style patterns.
     - Optionally apply discovered gitignore patterns if respect_gitignore is enabled.
+    - completely_ignore is NOT handled here; it is enforced earlier during discovery.
     """
     patterns: list[str] = []
 
-    # Hard rule: .git is always excluded (cannot be overridden by important_files)
-    patterns.append(".git/")
-    patterns.append(".git")  # for the rare case it appears as a file-like entry
-
-    # Config patterns (gitignore-style)
     patterns.extend(ctx.config.exclude_from_dir_list)
 
-    # Optional .gitignore patterns (gitignore-style)
     if ctx.respect_gitignore:
         patterns.extend(ctx.gitignore_patterns)
 
@@ -139,7 +144,8 @@ def build_exclude_matcher(ctx: SelectionContext) -> IgnoreMatcher:
 
 def filter_ignored_files(ctx: SelectionContext, paths: Iterable[Path]) -> list[Path]:
     """
-    Remove files ignored by the unified matcher (config excludes + optional gitignore excludes),
+    Remove files ignored by the normal directory-list matcher
+    (config excludes + optional gitignore excludes),
     using project-root-relative POSIX paths.
     """
     matcher = build_exclude_matcher(ctx)
@@ -160,9 +166,8 @@ def merge_important_files(
 ) -> list[Path]:
     """
     Merge selected files with important files, deduplicate, and return a stable
-    deterministic order (sorted by relative path from project root when possible).
+    deterministic order.
     """
-    # Deduplicate by resolved absolute path to avoid duplicates via different spellings.
     merged: dict[Path, Path] = {}
 
     def add(p: Path) -> None:
@@ -177,7 +182,6 @@ def merge_important_files(
     for p in important:
         add(p)
 
-    # Sort deterministically: prefer relative-to-root string when possible
     def sort_key(p: Path) -> str:
         try:
             return str(p.relative_to(ctx.root))
@@ -192,19 +196,17 @@ def resolve_important_files(ctx: SelectionContext, all_files: list[Path]) -> lis
     Resolve important files from config entries.
 
     Supports gitignore-style patterns (gitwildmatch). Returns existing regular files
-    inside the project root, excluding anything inside .git (hard rule).
+    inside the project root.
+
+    Important files may override normal exclusions, but may NOT override completely_ignore.
     """
     root_resolved = ctx.root.resolve()
+    completely_ignore = build_completely_ignore_matcher(ctx)
 
-    # Hard rule: never allow .git content, even via patterns.
     patterns = []
     for pat in ctx.config.important_files:
         pat_str = str(pat).replace("\\", "/").lstrip("./")
-        if (
-            pat_str == ".git"
-            or pat_str.startswith(".git/")
-            or pat_str.startswith(".git\\")
-        ):
+        if not pat_str:
             continue
         patterns.append(pat_str)
 
@@ -213,10 +215,8 @@ def resolve_important_files(ctx: SelectionContext, all_files: list[Path]) -> lis
 
     spec = pathspec.PathSpec.from_lines("gitwildmatch", patterns)
 
-    # Match against all discovered files
     out: list[Path] = []
     for p in all_files:
-        # must be inside root and a real file (discover_all_files already checks is_file())
         try:
             if not p.resolve().is_relative_to(root_resolved):
                 continue
@@ -225,14 +225,12 @@ def resolve_important_files(ctx: SelectionContext, all_files: list[Path]) -> lis
 
         rel_posix = to_rel_posix(ctx.root, p)
 
-        # hard rule again (defense-in-depth)
-        if rel_posix == ".git" or rel_posix.startswith(".git/"):
+        if completely_ignore.is_ignored(rel_posix):
             continue
 
         if spec.match_file(rel_posix):
             out.append(p)
 
-    # Deterministic order
     out.sort(key=lambda p: p.relative_to(ctx.root).as_posix())
     return out
 
@@ -241,16 +239,16 @@ def select_files_and_important(ctx: SelectionContext) -> tuple[list[Path], list[
     """
     Main selection pipeline. Produces the final list of files that should appear
     in the FILE LIST section, plus the resolved important files list.
+
+    Precedence:
+    1. completely_ignore
+    2. normal excludes / root .gitignore
+    3. important_files may restore files excluded by normal excludes
     """
     all_files = discover_all_files(ctx)
 
-    # Resolve important against the full file set so important can override exclusions.
     important = resolve_important_files(ctx, all_files)
-
-    # Apply unified ignore semantics to the directory listing.
     selected = filter_ignored_files(ctx, all_files)
-
-    # Merge important back in (important overrides exclusions except .git which is blocked earlier).
     selected = merge_important_files(ctx, selected, important)
 
     return selected, important

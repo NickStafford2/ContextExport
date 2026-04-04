@@ -6,6 +6,7 @@ It defines:
 
 ```toml
 [context_export]
+completely_ignore = []
 exclude_from_dir_list = []
 important_files = []
 respect_gitignore = true

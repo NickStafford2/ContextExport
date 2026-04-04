@@ -1,15 +1,17 @@
 from dataclasses import dataclass
-
 from pathlib import Path
 import tomllib
 
 
 @dataclass(frozen=True)
 class Config:
-    exclude_from_dir_list: tuple[str, ...] = (
-        # hard rule still enforced elsewhere, but keep it here for clarity
+    completely_ignore: tuple[str, ...] = (
+        # hard rule: repository metadata is never searched or included
         ".git/",
         ".git",
+    )
+
+    exclude_from_dir_list: tuple[str, ...] = (
         # python
         ".venv/",
         "venv/",
@@ -122,12 +124,14 @@ def load_config(project_root: Path, filename: str = "context-export.toml") -> Co
     """
     cfg_path = project_root / filename
     if not cfg_path.exists():
-        # IMPORTANT: don't print to stdout in library code; run() decides output.
-        # You can add a verbose flag later to emit this to stderr.
         return Config()
 
     data = tomllib.loads(cfg_path.read_text(encoding="utf-8"))
     section = data.get("context_export", {})
+
+    completely_ignore = tuple(
+        section.get("completely_ignore", Config.completely_ignore)
+    )
     exclude_from_dir_list = tuple(
         section.get("exclude_from_dir_list", Config.exclude_from_dir_list)
     )
@@ -135,6 +139,7 @@ def load_config(project_root: Path, filename: str = "context-export.toml") -> Co
     respect_gitignore = section.get("respect_gitignore", True)
 
     return Config(
+        completely_ignore=completely_ignore,
         exclude_from_dir_list=exclude_from_dir_list,
         important_files=important_files,
         respect_gitignore=respect_gitignore,
@@ -152,10 +157,16 @@ def sample_config_text() -> str:
 # Patterns use .gitignore-style matching (gitwildmatch semantics).
 
 [context_export]
-# Exclusions apply to the FILE LIST (directory listing).
-# Important files override these exclusions (except .git, which is always excluded).
-exclude_from_dir_list = [
+# Hard ignore layer.
+# These paths are never searched, never listed, never printed,
+# and cannot be re-included by important_files.
+completely_ignore = [
   ".git/",
+]
+
+# Exclusions apply only to the FILE LIST.
+# important_files can override these exclusions.
+exclude_from_dir_list = [
   ".venv/",
   "__pycache__/",
   "dist/",
@@ -165,6 +176,7 @@ exclude_from_dir_list = [
 
 # Files whose contents will always be included under "IMPORTANT FILE CONTENTS".
 # Globs are allowed.
+# IMPORTANT: important_files cannot override completely_ignore.
 important_files = [
   "README.md",
   "context-export.toml",
