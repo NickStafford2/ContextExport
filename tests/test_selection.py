@@ -152,3 +152,27 @@ def test_symlink_dir_is_not_traversed_and_is_reported(tmp_path: Path):
 
     skipped = [p.relative_to(tmp_path).as_posix() for p, _ in ctx.skipped_symlink_dirs]
     assert "linkdir" in skipped
+
+
+def test_select_files_completely_ignore_trumps_important_files(tmp_path: Path):
+    _write(tmp_path / "blocked" / "x.txt")
+    _write(tmp_path / "keep.txt")
+
+    ctx = SelectionContext(
+        root=tmp_path,
+        config=Config(
+            completely_ignore=("blocked/",),
+            exclude_from_dir_list=(),
+            important_files=("blocked/x.txt",),
+            respect_gitignore=False,
+        ),
+    )
+
+    selected, important = select_files_and_important(ctx)
+
+    rel_selected = [p.relative_to(tmp_path).as_posix() for p in selected]
+    rel_important = [p.relative_to(tmp_path).as_posix() for p in important]
+
+    assert "keep.txt" in rel_selected
+    assert "blocked/x.txt" not in rel_selected
+    assert "blocked/x.txt" not in rel_important
