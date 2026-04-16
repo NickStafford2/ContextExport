@@ -4,7 +4,7 @@ build-backend = "poetry.core.masonry.api"
 
 [project]
 name = "context-export"
-version = "0.0.1"
+version = "0.0.2"
 description = "Export important project context to a single output for LLMs."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -22,3 +22,4 @@ pytest = "^8.0"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+pythonpath = ["src"]
